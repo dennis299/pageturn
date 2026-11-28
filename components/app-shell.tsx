@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChartNoAxesColumn, LibraryBig, Plus, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MiniPlayer } from "@/components/player/mini-player";
@@ -75,6 +75,19 @@ function PendingDot() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const router = useRouter();
+  // The start page can open from the copy saved on the phone (instant launch, no white screen):
+  // fetch today's shelf right away, behind the launch animation. Once per app session.
+  useEffect(() => {
+    try {
+      if (path !== "/" || sessionStorage.getItem("ab-fresh")) return;
+      sessionStorage.setItem("ab-fresh", "1");
+    } catch {
+      return;
+    }
+    router.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const inPlayer = path.startsWith("/book/");
   // The tab you just tapped, remembered against the page you tapped it on, so it shows as active at once.
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);

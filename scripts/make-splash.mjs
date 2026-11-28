@@ -8,6 +8,7 @@ import sharp from "sharp";
 export const SPLASH_SIZES = [
   // [css width, css height, pixel ratio]
   [440, 956, 3], // 16 Pro Max, 17 Pro Max
+  [420, 912, 3], // iPhone Air
   [402, 874, 3], // 16 Pro, 17 Pro, 17
   [430, 932, 3], // 14 Pro Max, 15 Plus/Pro Max, 16 Plus
   [393, 852, 3], // 14 Pro, 15, 15 Pro, 16

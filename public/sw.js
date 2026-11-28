@@ -47,6 +47,28 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.pathname.startsWith("/api/")) return;
 
+  // Opening the app (the start page): show the copy saved last time at once, so there's no blank
+  // white page while the server wakes up, and save today's copy behind it (the page then fetches
+  // fresh shelf data itself; see app-shell.tsx).
+  if (req.mode === "navigate" && url.pathname === "/" && !url.search) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(SHELL);
+        const network = fetch(req).then((res) => {
+          if (res.ok && !res.redirected) cache.put(req, res.clone());
+          return res;
+        });
+        const hit = await cache.match(req);
+        if (hit) {
+          event.waitUntil(network.catch(() => {}));
+          return hit;
+        }
+        return network.catch(async () => (await savedPage(req)) || Response.error());
+      })(),
+    );
+    return;
+  }
+
   // Pages: network first, fall back to the last copy we saw (or the one saved with a download).
   if (req.mode === "navigate") {
     event.respondWith(

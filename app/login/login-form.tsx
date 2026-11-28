@@ -1,5 +1,5 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,11 @@ import { logIn, type LoginState } from "./actions";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(logIn, {});
+  // Signed out: drop the saved copy of the shelf, so the next launch doesn't open on it.
+  useEffect(() => {
+    if (!("caches" in window)) return;
+    caches.keys().then((keys) => keys.forEach((k) => caches.open(k).then((c) => c.delete("/")))).catch(() => {});
+  }, []);
   return (
     <form action={action} className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
