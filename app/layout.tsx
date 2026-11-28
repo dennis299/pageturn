@@ -12,11 +12,33 @@ const serif = Newsreader({
 });
 const mono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
+/**
+ * iPhone launch screens (scripts/make-splash.mjs): without them an installed web app opens on a
+ * blank white screen until the first page paints. Each one must match a screen size exactly.
+ */
+const SPLASH: [number, number, number][] = [
+  [440, 956, 3],
+  [402, 874, 3],
+  [430, 932, 3],
+  [393, 852, 3],
+  [428, 926, 3],
+  [390, 844, 3],
+  [375, 812, 3],
+  [414, 896, 3],
+  [414, 896, 2],
+  [414, 736, 3],
+  [375, 667, 2],
+];
+const startupImage = SPLASH.map(([w, h, r]) => ({
+  url: `/splash/splash-${w * r}x${h * r}.png`,
+  media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${r}) and (orientation: portrait)`,
+}));
+
 export const metadata: Metadata = {
   title: { default: "Pageturn", template: "%s · Pageturn" },
   description: "Your PDFs, read aloud.",
   applicationName: "Pageturn",
-  appleWebApp: { capable: true, title: "Pageturn", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Pageturn", statusBarStyle: "black-translucent", startupImage },
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 

@@ -247,7 +247,10 @@ export function BookText({ className }: { className?: string }) {
       // A tap that ends a text selection isn't a request to move.
       if (window.getSelection()?.toString()) return;
       reported.current = s.chunkIdx;
-      store?.seekTo(s.chunkIdx, Math.max(0, s.t0));
+      // While the voice is reading, a tap moves the audio: offer a way back. Reading in silence,
+      // your place already follows the page, so the tap just picks where listening will start.
+      if (store?.getState().playing) store.moveTo(s.chunkIdx, Math.max(0, s.t0), "Reading from the sentence you tapped");
+      else store?.seekTo(s.chunkIdx, Math.max(0, s.t0));
     },
     [store],
   );

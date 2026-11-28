@@ -1,6 +1,6 @@
 "use client";
 import { displayTitle } from "@/lib/book/display";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, Check, CircleAlert, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,17 @@ import { usePlayer, usePlayerStore } from "./player-provider";
 
 type SheetProps = { open: boolean; onOpenChange: (o: boolean) => void };
 
-export function BottomSheet({ open, onOpenChange, title, description, children }: SheetProps & { title: string; description?: string; children: React.ReactNode }) {
+export function BottomSheet({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  initialFocus,
+}: SheetProps & { title: string; description?: string; children: React.ReactNode; initialFocus?: React.RefObject<HTMLElement | null> }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="pb-safe mx-auto max-h-[85dvh] max-w-xl rounded-t-2xl">
+      <SheetContent side="bottom" className="pb-safe mx-auto max-h-[85dvh] max-w-xl rounded-t-2xl" initialFocus={initialFocus}>
         <SheetHeader>
           <SheetTitle className="font-serif text-2xl font-normal">{title}</SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}
@@ -49,7 +56,7 @@ export function ChaptersSheet(p: SheetProps) {
               <button
                 type="button"
                 onClick={() => {
-                  store?.jumpChapter(c.idx);
+                  if (!here) store?.moveTo(c.firstChunk, 0, `Moved to ${displayTitle(c.title)}`);
                   p.onOpenChange(false);
                 }}
                 className={cn("flex min-h-14 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-accent/40", here && "bg-accent/50")}
@@ -189,16 +196,32 @@ export function BookmarksSheet(p: SheetProps & { bookId: string }) {
     void load();
   }
 
-  async function remove(id: string) {
-    await createClient().from("ab_bookmarks").delete().eq("id", id);
-    setItems((xs) => xs?.filter((x) => x.id !== id) ?? null);
+  const addRef = useRef<HTMLButtonElement>(null);
+
+  async function remove(b: BookmarkRow) {
+    const { error } = await createClient().from("ab_bookmarks").delete().eq("id", b.id);
+    if (error) return toast.error("Couldn't delete the bookmark.");
+    setItems((xs) => xs?.filter((x) => x.id !== b.id) ?? null);
+    toast("Bookmark deleted", {
+      duration: 8000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const row = { book_id: b.book_id, chunk_idx: b.chunk_idx, offset_sec: b.offset_sec, quote: b.quote, note: b.note, created_at: b.created_at };
+          const { error: e2 } = await createClient().from("ab_bookmarks").insert(row);
+          if (e2) return toast.error("Couldn't bring the bookmark back.");
+          void load();
+        },
+      },
+    });
   }
 
   return (
-    <BottomSheet {...p} title="Bookmarks" description="Saves the sentence you're hearing, with an optional note.">
+    // Focus lands on the button, not the note box, so opening Bookmarks doesn't throw up the keyboard.
+    <BottomSheet {...p} title="Bookmarks" description="Saves the sentence you're hearing, with an optional note." initialFocus={addRef}>
       <div className="flex flex-col gap-2">
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note (optional)" className="min-h-20 text-base" aria-label="Bookmark note" />
-        <Button onClick={add} disabled={saving} className="h-12 text-base">
+        <Button ref={addRef} onClick={add} disabled={saving} className="h-12 text-base">
           {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Bookmark aria-hidden />} Bookmark this moment
         </Button>
       </div>
@@ -213,7 +236,7 @@ export function BookmarksSheet(p: SheetProps & { bookId: string }) {
                 type="button"
                 className="min-w-0 flex-1 text-left"
                 onClick={() => {
-                  store?.seekTo(b.chunk_idx, b.offset_sec);
+                  store?.moveTo(b.chunk_idx, b.offset_sec, "Moved to your bookmark");
                   p.onOpenChange(false);
                 }}
               >
@@ -221,7 +244,7 @@ export function BookmarksSheet(p: SheetProps & { bookId: string }) {
                 {b.quote && <span className="mt-1 line-clamp-3 block border-l-2 border-ribbon pl-3 font-serif">{b.quote}</span>}
                 {b.note && <span className="mt-1 block text-sm">{b.note}</span>}
               </button>
-              <Button variant="ghost" size="icon-lg" className="size-11 shrink-0" onClick={() => remove(b.id)} aria-label="Delete bookmark">
+              <Button variant="ghost" size="icon-lg" className="size-11 shrink-0" onClick={() => remove(b)} aria-label="Delete bookmark">
                 <Trash2 />
               </Button>
             </li>

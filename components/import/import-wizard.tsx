@@ -28,6 +28,9 @@ import { cn } from "@/lib/utils";
 import { PageThumb } from "./page-thumb";
 
 type Step = "file" | "pages" | "chapters" | "voice";
+
+/** The voice a book saved "without a voice" starts with: the free one, so nothing is ever charged. */
+const FREE_PLACEHOLDER: VoiceChoice = { provider: "openrouter", voiceId: "nadine", voiceName: "Nadine", model: "heygen/heygen-voice-1-turbo:free" };
 const STEPS: { id: Step; label: string }[] = [
   { id: "file", label: "PDF" },
   { id: "pages", label: "Pages" },
@@ -175,8 +178,14 @@ export function ImportWizard() {
   }, [doc, chapters, range, ocr]);
   const totalChars = built?.chunks.reduce((s, c) => s + c.text.length, 0) ?? 0;
 
-  async function create() {
-    if (!doc || !built || !voice) return;
+  /**
+   * Saves the book. Without a voice (none chosen, or your voice credit has run out) it's saved
+   * with the free voice as a placeholder and opens on the page to read: no audio is made until you
+   * press play or pick a voice from the player, so nothing is spent.
+   */
+  async function create(withVoice: boolean = true) {
+    const chosen = withVoice ? voice : FREE_PLACEHOLDER;
+    if (!doc || !built || !chosen) return;
     if (!built.chunks.length) return toast.error("There's no text to read in those pages.");
     setBusy({ label: "Saving your book", done: 0, total: 1 });
     try {
@@ -192,7 +201,7 @@ export function ImportWizard() {
           startPage: range.start,
           endPage: range.end,
           sourcePath: path,
-          voice: { provider: voice.provider, voiceId: voice.voiceId, voiceName: voice.voiceName, model: voice.model },
+          voice: { provider: chosen.provider, voiceId: chosen.voiceId, voiceName: chosen.voiceName, model: chosen.model },
           chapters: built.chapters,
           chunks: built.chunks,
         },
@@ -203,6 +212,13 @@ export function ImportWizard() {
         const cover = await coverFromPdf(doc.pdf);
         if (cover.photoLike) await saveCover(id, cover);
       } catch {}
+      if (!withVoice) {
+        // Open on the page, so the book isn't read aloud until you ask.
+        try {
+          localStorage.setItem("ab-view", "read");
+        } catch {}
+        toast.success("Book saved", { description: "Read it now. When you want to listen, tap the voice button on the player to pick one." });
+      }
       router.push(`/book/${id}`);
     } catch (e) {
       toast.error((e as Error).message);
@@ -377,9 +393,14 @@ export function ImportWizard() {
               </li>
             ))}
           </ul>
-          <Button className="h-12 text-base" onClick={() => setStep("voice")}>
-            Choose a voice
-          </Button>
+          <div className="flex flex-col gap-2">
+            <Button className="h-12 text-base" onClick={() => setStep("voice")}>
+              Choose a voice
+            </Button>
+            <Button variant="ghost" className="h-12 text-base" onClick={() => create(false)}>
+              Save without a voice
+            </Button>
+          </div>
         </section>
       )}
 
@@ -391,9 +412,17 @@ export function ImportWizard() {
             bookChars={totalChars}
             firstChapterChars={built.chapters[0]?.charCount ?? 0}
           />
-          <Button className="h-12 text-base" disabled={!voice} onClick={create}>
-            {voice ? `Make my audiobook with ${voice.voiceName}` : "Pick a voice to continue"}
-          </Button>
+          <div className="flex flex-col gap-2">
+            <Button className="h-12 text-base" disabled={!voice} onClick={() => create()}>
+              {voice ? `Make my audiobook with ${voice.voiceName}` : "Pick a voice to continue"}
+            </Button>
+            <Button variant="ghost" className="h-12 text-base" onClick={() => create(false)}>
+              Save without a voice
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              Out of voice credit? Save it now and read it. Pick a voice from the player whenever you want to listen.
+            </p>
+          </div>
         </section>
       )}
     </div>

@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { BlobUrlCache } from "@/lib/audio/blob-cache";
 import { isCurrentTake } from "@/lib/audio/take";
 import { displayTitle } from "@/lib/book/display";
+import { formatClock } from "@/lib/book/progress-math";
 import { shouldOfferRecap } from "@/lib/book/recap";
 import { clothFor, coverSrc } from "@/lib/cover";
 import { backfillCover } from "@/lib/cover-image";
@@ -565,6 +566,31 @@ export class PlayerStore {
     if (!ch) return { t: 0, total: 0, chapter: undefined };
     const tl = this.timeline(ch);
     return { t: toChapterTime(tl, this.state.pos.chunkIdx, this.state.pos.offsetSec), total: tl.total, chapter: ch };
+  }
+
+  /**
+   * Moves your place on purpose (a chapter in the list, a bookmark, a sentence tapped while
+   * listening) and offers a way back for a few seconds, so a stray tap doesn't lose your place.
+   */
+  moveTo(chunkIdx: number, offsetSec: number, label: string) {
+    const prev = { ...this.state.pos };
+    const prevCh = this.chapterOf(prev.chunkIdx);
+    this.seekTo(chunkIdx, offsetSec);
+    const now = this.state.pos;
+    if (now.chunkIdx === prev.chunkIdx && Math.abs(now.offsetSec - prev.offsetSec) < 3) return;
+    const at = prevCh ? `${displayTitle(prevCh.title)}, ${formatClock(toChapterTime(this.timeline(prevCh), prev.chunkIdx, prev.offsetSec))}` : "";
+    const bookId = this.state.book?.id;
+    toast(label, {
+      id: "moved",
+      duration: 8000,
+      description: at ? `You were at ${at}` : undefined,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (this.state.book?.id === bookId) this.seekTo(prev.chunkIdx, prev.offsetSec);
+        },
+      },
+    });
   }
 
   jumpChapter(ci: number) {

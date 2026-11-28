@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { BookCover } from "@/components/book-cover";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { displayTitle, shortVoiceName } from "@/lib/book/display";
 import { formatClock } from "@/lib/book/progress-math";
@@ -418,11 +419,15 @@ function MoreMenu({ open, className }: { open: (s: SheetName) => void; className
   const store = usePlayerStore();
   const book = usePlayer((s) => s.book);
   const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   async function remove() {
     if (!book || !store) return;
-    if (!window.confirm(`Delete “${book.title}”? Its audio, bookmarks and progress are removed for good.`)) return;
-    const res = await fetch(`/api/books/${book.id}`, { method: "DELETE" });
-    if (!res.ok) return toast.error("Couldn't delete the book. Try again.");
+    setDeleting(true);
+    const res = await fetch(`/api/books/${book.id}`, { method: "DELETE" }).catch(() => null);
+    setDeleting(false);
+    if (!res?.ok) return toast.error("Couldn't delete the book. Check your connection and try again.");
+    setConfirming(false);
     await removeDownload(book.id).catch(() => {});
     localStorage.removeItem(`ab-progress:${book.id}`);
     store.close();
@@ -433,6 +438,7 @@ function MoreMenu({ open, className }: { open: (s: SheetName) => void; className
   // The menu closes first; a sheet opened in the same tick would lose focus to it.
   const later = (s: SheetName) => () => setTimeout(() => open(s), 150);
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
@@ -451,11 +457,30 @@ function MoreMenu({ open, className }: { open: (s: SheetName) => void; className
         <div className="flex flex-col">
           <DownloadButton />
         </div>
-        <DropdownMenuItem onClick={remove} className="h-11 gap-3 text-destructive">
+        <DropdownMenuItem onClick={() => setTimeout(() => setConfirming(true), 150)} className="h-11 gap-3 text-destructive">
           <Trash2 aria-hidden /> Delete book
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <Dialog open={confirming} onOpenChange={(o) => !deleting && setConfirming(o)}>
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-serif text-2xl font-normal">Delete “{book?.title}”?</DialogTitle>
+          <DialogDescription>
+            Its audio, bookmarks and your place are removed for good, on every device. The PDF goes too, so you&apos;d have to import it again.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="grid grid-cols-2 gap-2">
+          <Button variant="outline" className="h-12" onClick={() => setConfirming(false)} disabled={deleting}>
+            Keep it
+          </Button>
+          <Button variant="destructive" className="h-12" onClick={remove} disabled={deleting}>
+            {deleting ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />} Delete book
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
