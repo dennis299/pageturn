@@ -383,7 +383,11 @@
    the panel is lg:sticky (a plain "relative" here used to unpin it and scroll the controls away). */
 .player-panel { isolation: isolate; }
 @media (max-width: 1023px) { .player-panel { position: relative; } }
-@media (min-width: 1024px) { .player-panel { max-height: calc(100dvh - 4rem); } }
+@media (min-width: 1024px) {
+  /* Fits the screen; anything below the controls (status, the end) scrolls inside the panel instead of being cut off. */
+  .player-panel { max-height: calc(100dvh - 4rem); overflow-y: auto; scrollbar-width: none; }
+  .player-panel::-webkit-scrollbar { display: none; }
+}
 /* On a phone the colour runs up behind the clock. */
 @media (max-width: 1023px) {
   .player-panel {

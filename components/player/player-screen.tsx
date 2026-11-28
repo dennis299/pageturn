@@ -173,8 +173,12 @@ export function PlayerScreen({ bookId }: { bookId: string }) {
           {!wide && <div className="book-wash-soft" aria-hidden />}
           <div className="relative z-10">
             {wide ? (
-              <div className="flex justify-end">
-                <button type="button" onClick={() => open("text")} className="glass glass-btn flex h-10 items-center gap-2 rounded-full px-4 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-xs text-muted-foreground">
+                  <kbd className="font-sans text-foreground/80">Space</kbd> play or pause · <kbd className="font-sans text-foreground/80">← →</kbd> skip ·{" "}
+                  <kbd className="font-sans text-foreground/80">Shift ← →</kbd> chapter
+                </p>
+                <button type="button" onClick={() => open("text")} className="glass glass-btn flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm">
                   <ALargeSmall className="size-5" aria-hidden /> Text size
                 </button>
               </div>
@@ -263,9 +267,6 @@ function ListenPanel({ bar, open }: { bar: React.ReactNode; open: (s: SheetName)
         <Scrubber />
         <Transport />
         <Controls open={open} />
-        <p className="mt-3 hidden text-center text-xs text-foreground/60 lg:block">
-          <kbd className="font-sans">Space</kbd> play or pause · <kbd className="font-sans">← →</kbd> skip · <kbd className="font-sans">Shift + ← →</kbd> chapter
-        </p>
         <div className="mt-4 flex flex-col gap-3 empty:hidden">
           <VoiceNotice />
           <StatusLine onSwitchVoice={() => open("voice")} />
