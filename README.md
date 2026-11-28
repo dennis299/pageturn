@@ -35,6 +35,7 @@ highlights the sentence it's speaking, works offline, and remembers your place o
 - [What it costs](#what-it-costs)
 - [Tests](#tests)
 - [Limits and next steps](#limits-and-next-steps)
+- [License](#license)
 
 ---
 
@@ -307,6 +308,10 @@ extraction, cleanup, chapter detection and chunking. The screenshots use an orig
 - iPhone reads launch images when the app is added to the Home Screen; after changing them, remove and re-add the app.
 - Some PDFs merge a subtitle into the first sentence during extraction.
 - Ideas: password reset by email, EPUB support, CarPlay-friendly chapter art, sharing a bookmark as an image.
+
+## License
+
+[MIT](LICENSE). The demo book in `docs/demo/` and the screenshots are original and covered by the same license.
 
 ---
 
