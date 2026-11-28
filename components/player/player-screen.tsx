@@ -20,6 +20,7 @@ import {
   RotateCw,
   Trash2,
   WifiOff,
+  X,
 } from "lucide-react";
 import { BookCover } from "@/components/book-cover";
 import { Button } from "@/components/ui/button";
@@ -236,6 +237,7 @@ function ListenPanel({ bar, open }: { bar: React.ReactNode; open: (s: SheetName)
         <Transport />
         <Controls open={open} />
         <div className="mt-4 flex flex-col gap-3 empty:hidden">
+          <VoiceNotice />
           <StatusLine onSwitchVoice={() => open("voice")} />
           <RecapCard />
         </div>
@@ -454,6 +456,25 @@ function MoreMenu({ open, className }: { open: (s: SheetName) => void; className
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The voice changed on its own because the old one hit a limit: said here until you dismiss it. */
+function VoiceNotice() {
+  const store = usePlayerStore()!;
+  const notice = usePlayer((s) => s.voiceNotice);
+  if (!notice) return null;
+  return (
+    <div className="glass-thin flex items-start gap-3 rounded-2xl py-2.5 pr-2 pl-4 text-sm" role="status">
+      <Mic className="mt-0.5 size-4 shrink-0 text-foil" aria-hidden />
+      <p className="min-w-0 flex-1 text-foreground/85">
+        Now reading with <span className="font-medium text-foreground">{shortVoiceName(notice.name)}</span>. {shortVoiceName(notice.from)} hit its limit, so the
+        rest of the book uses this voice.
+      </p>
+      <button type="button" onClick={() => store.dismissVoiceNotice()} className="glass-btn flex size-8 shrink-0 items-center justify-center rounded-full" aria-label="Dismiss">
+        <X className="size-4" aria-hidden />
+      </button>
+    </div>
   );
 }
 

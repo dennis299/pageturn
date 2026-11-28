@@ -29,7 +29,9 @@ export type PlayerState = {
   /** You pressed play but the audio isn't ready yet. */
   waiting: boolean;
   rate: number;
-  sleep: { endsAt: number } | { endOfChapter: true } | null;
+  sleep: { endsAt: number; minutes: number } | { endOfChapter: true } | null;
+  /** The voice changed on its own (the old one hit a limit): said in the player until you dismiss it. */
+  voiceNotice: { name: string; from: string } | null;
   credits: number | null;
   approvalFor: number | null;
   error: string | null;
@@ -44,6 +46,8 @@ export const RATES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 const CHUNK_COLS = "id,book_id,idx,chapter_idx,page,char_count,status,audio_path,duration_sec,timings,provider,error";
 const SESSION_GAP_MS = 5 * 60_000;
 const MAX_PARALLEL = 2;
+/** The sleep timer fades the voice out over its last seconds instead of cutting it off. */
+const FADE_SEC = 12;
 
 /**
  * Silence as a WAV data URL. 0.2 s played inside a tap unlocks audio on iOS; a looping second of
@@ -82,6 +86,7 @@ export const initialPlayerState: PlayerState = {
   waiting: false,
   rate: 1,
   sleep: null,
+  voiceNotice: null,
   credits: null,
   approvalFor: null,
   error: null,
@@ -378,6 +383,9 @@ export class PlayerStore {
     if (!chunk || chunk.status !== "ready") {
       this.loadedChunk = null;
       this.set({ waiting: autoplay, playing: false });
+      // Asked to play from the lock screen while the part is still being made: hold the audio
+      // session with silence, or the phone suspends the app before the part arrives.
+      if (autoplay && document.visibilityState === "hidden" && !this.fillerOn && this.unlocked) this.holdWithSilence();
       this.pump();
       return;
     }
@@ -390,6 +398,7 @@ export class PlayerStore {
         clearTimeout(this.fillerTimer);
         this.audio.loop = false;
         this.audio.src = url;
+        this.audio.volume = 1;
         this.loadedChunk = idx;
         this.loadedPath = chunk.audio_path;
         this.audio.playbackRate = this.state.rate;
@@ -591,9 +600,30 @@ export class PlayerStore {
   }
 
   setSleep(minutes: number | "chapter" | null) {
+    this.audio.volume = 1;
     if (minutes === null) this.set({ sleep: null });
     else if (minutes === "chapter") this.set({ sleep: { endOfChapter: true } });
-    else this.set({ sleep: { endsAt: Date.now() + minutes * 60_000 } });
+    else this.set({ sleep: { endsAt: Date.now() + minutes * 60_000, minutes } });
+  }
+
+  /** Fades the voice out over the sleep timer's last seconds (phones that allow it; iPhone ignores volume). */
+  private sleepFade() {
+    const s = this.state.sleep;
+    const a = this.audio;
+    if (!s) return;
+    if ("endsAt" in s) {
+      const left = (s.endsAt - Date.now()) / 1000;
+      if (left <= 0) {
+        this.set({ sleep: null });
+        this.pause();
+        a.volume = 1;
+      } else if (left < FADE_SEC) a.volume = Math.max(0.05, left / FADE_SEC);
+      return;
+    }
+    const ch = this.loadedChunk === null ? undefined : this.chapterOf(this.loadedChunk);
+    if (!ch || this.loadedChunk !== ch.lastChunk || !a.duration) return;
+    const left = (a.duration - a.currentTime) / (a.playbackRate || 1);
+    if (left < FADE_SEC) a.volume = Math.max(0.05, left / FADE_SEC);
   }
 
   /** Forget the open book (after it's deleted). */
@@ -636,7 +666,10 @@ export class PlayerStore {
       if (!ch) continue;
       const cost = this.chapterCost(ch);
       if (needsApproval(this.state.book!, ch.idx, cost, this.state.credits ?? undefined, this.askBeforePaid)) {
-        if (this.state.approvalFor === null) this.set({ approvalFor: ch.idx });
+        if (this.state.approvalFor === null) {
+          this.set({ approvalFor: ch.idx });
+          this.onApprovalNeeded(ch, cost);
+        }
         break;
       }
       if (cost.unit !== "free" && !this.state.book!.approved_chapters.includes(ch.idx)) void this.recordApproval(ch.idx);
@@ -693,6 +726,9 @@ export class PlayerStore {
     const b = this.state.book;
     if (!b) return;
     toast.message(`Switched to ${name}`, { description: "The previous voice hit its limit, so the rest of the book uses this one." });
+    this.set({ voiceNotice: { name, from: b.voice_name } });
+    if (document.visibilityState === "hidden")
+      void notify(`Now reading with ${name}`, `${b.voice_name} hit its limit, so the rest of “${b.title}” uses ${name}.`, `/book/${b.id}`, `voice-${b.id}`);
     const { data } = await createClient().from("ab_books").select("voice_provider,voice_id,voice_name,voice_model").eq("id", b.id).single();
     if (data) this.set({ book: { ...this.state.book!, ...data } as BookRow });
     this.orPricing = undefined;
@@ -719,18 +755,83 @@ export class PlayerStore {
     this.set({ chunks });
   }
 
-  private async recordApproval(ci: number) {
+  private recordApproval(ci: number) {
+    return this.recordApprovals([ci]);
+  }
+
+  private async recordApprovals(cis: number[]) {
     const b = this.state.book!;
-    if (b.approved_chapters.includes(ci)) return;
-    const approved = [...b.approved_chapters, ci];
+    const add = cis.filter((c) => !b.approved_chapters.includes(c));
+    if (!add.length) return;
+    const approved = [...b.approved_chapters, ...add];
     this.set({ book: { ...b, approved_chapters: approved } });
     await createClient().from("ab_books").update({ approved_chapters: approved }).eq("id", b.id);
   }
 
-  async approve(ci: number) {
-    await this.recordApproval(ci);
+  /** Chapters an approval covers: this one, the next few, or (with "rest") this one and every later one. */
+  private approvalSpan(ci: number, span: number | "rest"): number[] {
+    const last = span === "rest" ? this.state.chapters.length - 1 : Math.min(this.state.chapters.length - 1, ci + Math.max(1, span) - 1);
+    const out: number[] = [];
+    for (let i = ci; i <= last; i++) out.push(i);
+    return out;
+  }
+
+  /** What approving this span would cost, from the chapters' length. */
+  spanCost(ci: number, span: number | "rest"): Cost {
+    const b = this.state.book!;
+    const chars = this.approvalSpan(ci, span).reduce((n, i) => n + (this.state.chapters[i]?.charCount ?? 0), 0);
+    if (b.voice_provider === "gemini") return { unit: "free", amount: 0, label: "Free (AI Studio key)" };
+    return estimateCost(chars, b.voice_provider, b.voice_model ?? undefined, this.orPricing);
+  }
+
+  /**
+   * Approves paid audio for a chapter and, if you like, the next ones too, so a night's listening
+   * doesn't stop at every chapter waiting for a tap you can't give with the phone locked. "rest"
+   * approves this chapter and turns on keep-going for the book (which still asks before an
+   * ElevenLabs chapter would use more than 10% of the credits left).
+   */
+  async approve(ci: number, span: number | "rest" = 1) {
+    const list = span === "rest" ? [ci] : this.approvalSpan(ci, span);
+    await this.recordApprovals(list);
+    if (span === "rest" && !this.state.book?.auto_continue) await this.setAutoContinue(true);
     this.set({ approvalFor: null });
+    this.updateMediaSession(true);
     this.pump();
+  }
+
+  /**
+   * A paid chapter needs your OK. If you're in the app the approval sheet shows; with the phone
+   * locked you get a notification (when allowed), and if the audio has already run out the lock
+   * screen says what to do instead of looping silence.
+   */
+  private onApprovalNeeded(ch: ChapterMeta, cost: Cost) {
+    const b = this.state.book!;
+    if (this.chapterOf(this.state.pos.chunkIdx)?.idx === ch.idx && this.fillerOn) {
+      this.stopFiller();
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    }
+    this.updateMediaSession(true);
+    if (document.visibilityState !== "hidden") return;
+    void notify(
+      `Approve “${displayTitle(ch.title)}” to keep listening`,
+      lockScreenApproves(b)
+        ? `${b.voice_name} is a paid voice (${cost.label}). Press play on the lock screen to make it, or open Pageturn.`
+        : `${b.voice_name} is a paid voice (${cost.label}). Open Pageturn to approve it.`,
+      `/book/${b.id}`,
+      `approve-${b.id}`,
+    );
+  }
+
+  /** The lock screen's play button: if playback is waiting on approval, pressing it is the approval (not for ElevenLabs). */
+  private playFromLockScreen() {
+    const pending = this.state.approvalFor;
+    const b = this.state.book;
+    if (b && pending !== null && this.chapterOf(this.state.pos.chunkIdx)?.idx === pending && lockScreenApproves(b)) void this.approve(pending);
+    this.play();
+  }
+
+  dismissVoiceNotice() {
+    this.set({ voiceNotice: null });
   }
 
   declineApproval() {
@@ -862,11 +963,7 @@ export class PlayerStore {
       this.set({ pos: { chunkIdx: this.loadedChunk, offsetSec: a.currentTime } });
       this.persistLocal();
       this.updatePositionState();
-      const s = this.state.sleep;
-      if (s && "endsAt" in s && Date.now() >= s.endsAt) {
-        this.set({ sleep: null });
-        this.pause();
-      }
+      this.sleepFade();
     });
     a.addEventListener("error", () => {
       // A part that won't play (the phone dropped it while the app was away, or a bad download):
@@ -900,6 +997,7 @@ export class PlayerStore {
       const chapterEnds = this.chapterOf(next)?.idx !== this.chapterOf(idx)?.idx;
       if (s && "endOfChapter" in s && chapterEnds) {
         this.set({ sleep: null });
+        this.audio.volume = 1;
         void this.load(next, 0, false);
         this.saveProgress();
         return;
@@ -931,6 +1029,19 @@ export class PlayerStore {
       const after = this.state.chunks[next + 1];
       if (after?.status === "ready") this.blobs.get(after).catch(() => {});
       this.pump();
+      return;
+    }
+    // The next chapter is waiting for your OK: stop cleanly and say so on the lock screen, rather
+    // than looping silence for minutes. Approving (in the app or with the lock screen's play) carries on.
+    const nextCh = this.chapterOf(next);
+    if (this.state.approvalFor !== null && nextCh?.idx === this.state.approvalFor) {
+      this.loadedChunk = null;
+      this.loadedPath = null;
+      this.set({ pos: { chunkIdx: next, offsetSec: 0 }, playing: false, waiting: true });
+      this.stopSync();
+      this.saveProgress();
+      this.updateMediaSession(true);
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
       return;
     }
     // The next part isn't here yet (still downloading or being made): keep the audio session
@@ -996,7 +1107,7 @@ export class PlayerStore {
           ms.setActionHandler(action, fn);
         } catch {}
       };
-      on("play", () => this.play());
+      on("play", () => this.playFromLockScreen());
       on("pause", () => this.pause());
       on("seekbackward", (d) => this.seekBy(-(d.seekOffset ?? 15)));
       on("seekforward", (d) => this.seekBy(d.seekOffset ?? 30));
@@ -1060,15 +1171,22 @@ export class PlayerStore {
     const book = this.state.book;
     void this.loadArt(book);
     const ch = this.chapterOf(this.state.pos.chunkIdx);
-    const title = ch ? displayTitle(ch.title) : book.title;
+    // Stopped at a chapter that needs your OK: the lock screen says so, and what play will do.
+    const blocked = ch && this.state.approvalFor === ch.idx && !this.state.playing;
+    const title = blocked ? `Paused: approve “${displayTitle(ch.title)}”` : ch ? displayTitle(ch.title) : book.title;
+    const artist = blocked
+      ? lockScreenApproves(book)
+        ? `Press play to make it (${this.chapterCost(ch).label})`
+        : "Open Pageturn to approve it"
+      : book.title;
     const cur = navigator.mediaSession.metadata;
     // Only when something changed: replacing the metadata on every part makes the iPhone lock screen redraw and flicker.
-    if (!force && cur && cur.title === title && cur.artist === book.title) return;
+    if (!force && cur && cur.title === title && cur.artist === artist) return;
     const icon = (p: string) => new URL(p, location.origin).href;
     const cover = this.art?.key.startsWith(`${book.id}|`) ? this.art.url : null;
     navigator.mediaSession.metadata = new MediaMetadata({
       title,
-      artist: book.title,
+      artist,
       album: book.author ?? "Pageturn",
       // Only the book's own picture once it's drawn: offered next to the app icon, phones pick the icon.
       artwork: cover
@@ -1088,6 +1206,23 @@ export class PlayerStore {
       navigator.mediaSession.setPositionState({ duration: total, position: Math.min(t, total), playbackRate: this.state.rate });
     } catch {}
   }
+}
+
+/**
+ * Whether pressing play on the lock screen may approve a paid chapter. Not for ElevenLabs: its
+ * credits are shared with the YouTube narration, so that stays a decision made in the app.
+ */
+function lockScreenApproves(b: BookRow): boolean {
+  return b.voice_provider !== "elevenlabs";
+}
+
+/** Shows a notification through the service worker, if you've allowed them (the daily reminder asks). */
+async function notify(title: string, body: string, url: string, tag: string) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.showNotification(title, { body, tag, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url } });
+  } catch {}
 }
 
 function voiceKey(b: BookRow | null): string {

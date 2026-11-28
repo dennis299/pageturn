@@ -96,5 +96,15 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow(event.notification.data?.url || "/"));
+  const url = event.notification.data?.url || "/";
+  // Bring the open app forward on that page rather than opening a second copy.
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const win = wins.find((w) => "focus" in w);
+      if (!win) return self.clients.openWindow(url);
+      await win.focus();
+      if (new URL(win.url).pathname !== url && "navigate" in win) await win.navigate(url).catch(() => {});
+    })(),
+  );
 });

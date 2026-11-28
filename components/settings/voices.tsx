@@ -31,6 +31,15 @@ export function VoicesSection({ isOwner }: { isOwner: boolean }) {
   const [picking, setPicking] = useState(false);
   const [choice, setChoice] = useState<VoiceChoice | null>(null);
   const [saving, setSaving] = useState(false);
+  const [eleven, setEleven] = useState<{ remaining: number; resetsAt: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    fetch("/api/elevenlabs/credits")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => c && setEleven({ remaining: c.remaining, resetsAt: c.resetsAt }))
+      .catch(() => {});
+  }, [isOwner]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -135,7 +144,14 @@ export function VoicesSection({ isOwner }: { isOwner: boolean }) {
               <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">{r.on ? idx + 1 : "–"}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{ROUTE_LABELS[r.key].name}</span>
-                <span className="block truncate text-xs text-muted-foreground">{ROUTE_LABELS[r.key].note}</span>
+                {r.key === "elevenlabs" && eleven?.remaining === 0 ? (
+                  <span className="block truncate text-xs text-destructive">
+                    No credits left this month, so it&apos;s skipped
+                    {eleven.resetsAt ? ` until ${new Date(eleven.resetsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
+                  </span>
+                ) : (
+                  <span className="block truncate text-xs text-muted-foreground">{ROUTE_LABELS[r.key].note}</span>
+                )}
               </span>
               {r.on && (
                 <>

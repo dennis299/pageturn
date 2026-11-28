@@ -114,22 +114,28 @@ export function SleepSheet(p: SheetProps) {
     { label: "Off", v: null },
   ];
   const endsAt = sleep && "endsAt" in sleep ? new Date(sleep.endsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+  const active = !sleep ? null : "endOfChapter" in sleep ? "chapter" : sleep.minutes;
   return (
     <BottomSheet {...p} title="Sleep timer" description={endsAt ? `Stops at ${endsAt}` : sleep ? "Stops at the end of this chapter" : undefined}>
       <div className="flex flex-col">
-        {opts.map((o) => (
-          <button
-            key={o.label}
-            type="button"
-            onClick={() => {
-              store?.setSleep(o.v);
-              p.onOpenChange(false);
-            }}
-            className="flex min-h-12 items-center rounded-lg px-2 text-left hover:bg-accent/40"
-          >
-            {o.label}
-          </button>
-        ))}
+        {opts.map((o) => {
+          const on = o.v === active;
+          return (
+            <button
+              key={o.label}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                store?.setSleep(o.v);
+                p.onOpenChange(false);
+              }}
+              className={cn("flex min-h-12 items-center justify-between rounded-lg px-2 text-left hover:bg-accent/40", on && "text-foil")}
+            >
+              {o.label}
+              {on && <Check className="size-5" aria-hidden />}
+            </button>
+          );
+        })}
       </div>
     </BottomSheet>
   );
@@ -232,37 +238,70 @@ export function ApprovalSheet() {
   const ci = usePlayer((s) => s.approvalFor);
   const credits = usePlayer((s) => s.credits);
   const book = usePlayer((s) => s.book);
+  const count = usePlayer((s) => s.chapters.length);
   const chapter = ci !== null ? store?.getState().chapters[ci] : undefined;
   if (!store || !book || !chapter) return null;
-  const cost = store.chapterCost(chapter);
+  const one = store.spanCost(chapter.idx, 1);
   const isEleven = book.voice_provider === "elevenlabs";
+  const short = isEleven && credits !== null && one.amount > credits;
+  const left = count - chapter.idx;
+  // How far ahead to make paid audio. A night's listening shouldn't stop at every chapter for a tap
+  // you can't give with the phone locked, so the middle option is the suggested one.
+  const options: { span: number | "rest"; label: string; note?: string; suggested?: boolean }[] = [
+    { span: 1, label: "Just this chapter" },
+    ...(left >= 3 ? [{ span: 3, label: "This and the next 2", note: "Enough for a night", suggested: true }] : []),
+    ...(left >= 2
+      ? [
+          {
+            span: "rest" as const,
+            label: "The rest of the book",
+            note: isEleven ? "Still asks if a chapter would use more than 10% of your credits" : "Keeps going on its own",
+          },
+        ]
+      : []),
+  ];
   return (
     <BottomSheet
       open
       onOpenChange={(o) => !o && store.declineApproval()}
       title={`Make audio for “${displayTitle(chapter.title)}”?`}
-      description={`${book.voice_name} is a paid voice. This chapter costs ${cost.label}.`}
+      description={`${book.voice_name} is a paid voice. Choose how far ahead to make it, so listening doesn't stop at each chapter.`}
     >
       {isEleven && credits !== null && (
         <p className="rounded-lg border border-border bg-card p-3 text-sm">
           <span className="tabular font-mono">{credits.toLocaleString("en-US")}</span> ElevenLabs credits left this month, shared with YouTube.
-          {cost.amount > credits && <span className="mt-1 block text-destructive">That&apos;s more than you have left. Switch to a free voice instead.</span>}
+          {short && <span className="mt-1 block text-destructive">This chapter needs more than you have left. Switch to a free voice instead.</span>}
         </p>
       )}
-      <label className="mt-4 flex min-h-12 items-center gap-3 text-sm">
-        <input
-          type="checkbox"
-          className="size-5 accent-[var(--foil)]"
-          checked={book.auto_continue}
-          onChange={(e) => store.setAutoContinue(e.target.checked)}
-        />
-        Keep going automatically for the next chapters (asks again if one would use more than 10% of what&apos;s left)
-      </label>
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      {!short && (
+        <div className="mt-1 flex flex-col gap-2" role="group" aria-label="How much to make">
+          {options.map((o) => {
+            const cost = store.spanCost(chapter.idx, o.span);
+            return (
+              <button
+                key={String(o.span)}
+                type="button"
+                onClick={() => store.approve(chapter.idx, o.span)}
+                className={cn(
+                  "press flex min-h-14 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors hover:bg-accent/40",
+                  o.suggested ? "border-foil bg-accent/30" : "border-border",
+                )}
+              >
+                <span className="min-w-0">
+                  <span className="block font-medium">{o.label}</span>
+                  {o.note && <span className="block text-xs text-muted-foreground">{o.note}</span>}
+                </span>
+                <span className="tabular shrink-0 text-sm text-muted-foreground">{cost.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className={cn("mt-4 grid gap-2", short ? "grid-cols-2" : "grid-cols-1")}>
         <Button variant="outline" className="h-12" onClick={() => store.declineApproval()}>
           Not now
         </Button>
-        {isEleven && credits !== null && cost.amount > credits ? (
+        {short && (
           <Button
             className="h-12"
             onClick={() =>
@@ -270,10 +309,6 @@ export function ApprovalSheet() {
             }
           >
             Use the free voice
-          </Button>
-        ) : (
-          <Button className="h-12" onClick={() => store.approve(chapter.idx)}>
-            <Check aria-hidden /> Make it
           </Button>
         )}
       </div>
