@@ -2,6 +2,7 @@ import { z } from "zod";
 import { checkCreateBook, getLimits } from "@/lib/auth/limits";
 import { HttpError, jsonError } from "@/lib/http";
 import { requireUser } from "@/lib/supabase/server";
+import { stripControlDeep } from "@/lib/text-safe";
 
 export const maxDuration = 60;
 
@@ -33,7 +34,8 @@ const Body = z.object({
 export async function POST(request: Request) {
   try {
     const { supabase, user } = await requireUser();
-    const b = Body.parse(await request.json());
+    // Some PDFs carry NUL and other control characters in their text, which the database refuses.
+    const b = Body.parse(stripControlDeep(await request.json()));
     if (b.endPage < b.startPage) throw new HttpError(400, "The end page is before the start page.");
     const limits = await getLimits(supabase, user);
     if (limits.maxBooks !== null || limits.freeVoicesOnly) {
