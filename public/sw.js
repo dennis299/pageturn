@@ -1,6 +1,8 @@
 // Pageturn service worker: keeps the app shell available offline.
-// Audio for downloaded chapters lives in the "ab-audio-v1" cache (written by the page).
-const SHELL = "ab-shell-v3";
+// Audio for downloaded chapters lives in the "ab-audio-v1" cache, and the pages of downloaded
+// books in "ab-pages-v1" (both written by the page, see lib/offline/books.ts). Neither is
+// cleared when the app updates; only old copies of the shell are.
+const SHELL = "ab-shell-v4";
 const COVERS = "ab-covers-v1";
 
 self.addEventListener("install", (event) => {
@@ -14,6 +16,11 @@ self.addEventListener("activate", (event) => {
   );
   self.clients.claim();
 });
+
+/** The saved copy of a page: exact address first, then the same page without its ?query. */
+async function savedPage(req) {
+  return (await caches.match(req)) || (await caches.match(new URL(req.url).pathname)) || (await caches.match(req, { ignoreSearch: true }));
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -40,16 +47,19 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.pathname.startsWith("/api/")) return;
 
-  // Pages: network first, fall back to the last copy we saw.
+  // Pages: network first, fall back to the last copy we saw (or the one saved with a download).
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(SHELL).then((c) => c.put(req, copy));
+          // A redirect (to the login page) or an error isn't this page: don't keep it under its address.
+          if (res.ok && !res.redirected) {
+            const copy = res.clone();
+            caches.open(SHELL).then((c) => c.put(req, copy));
+          }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/"))),
+        .catch(async () => (await savedPage(req)) || (await caches.match("/")) || Response.error()),
     );
     return;
   }
@@ -61,8 +71,10 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(SHELL).then((c) => c.put(req, copy));
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(SHELL).then((c) => c.put(req, copy));
+            }
             return res;
           }),
       ),

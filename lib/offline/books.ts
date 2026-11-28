@@ -17,6 +17,66 @@ export type OfflineSnapshot = {
 
 const snapUrl = (bookId: string) => `/offline-book/${bookId}`;
 
+/**
+ * Pages saved so a downloaded book opens with no connection. Kept apart from the service worker's
+ * own cache (public/sw.js), which is emptied whenever the app is updated.
+ */
+export const PAGES_CACHE = "ab-pages-v1";
+const bookPage = (bookId: string) => `/book/${bookId}`;
+
+/**
+ * Saves the book's page and the shelf, plus the scripts and styles they need. Opening a book is
+ * normally an in-app navigation that never stores the page, so without this the player had
+ * nothing to open offline.
+ */
+export async function savePagesForOffline(bookId: string): Promise<void> {
+  const cache = await caches.open(PAGES_CACHE);
+  const assets = new Set<string>();
+  for (const path of [bookPage(bookId), "/"]) {
+    const res = await fetch(path, { headers: { Accept: "text/html" }, credentials: "same-origin" }).catch(() => null);
+    // A redirect means the login page came back instead: don't keep that as the book.
+    if (!res?.ok || res.redirected || !res.headers.get("content-type")?.includes("text/html")) continue;
+    const html = await res.clone().text();
+    await cache.put(path, res);
+    for (const m of html.matchAll(/\/_next\/static\/[^"'\s)\\]+/g)) assets.add(m[0]);
+  }
+  await Promise.all(
+    [...assets].map(async (url) => {
+      if (await caches.match(url)) return;
+      const res = await fetch(url).catch(() => null);
+      if (res?.ok) await cache.put(url, res);
+    }),
+  );
+}
+
+/** Asks the browser not to clear downloads when the phone is short of space. */
+async function keepDownloads() {
+  try {
+    await navigator.storage?.persist?.();
+  } catch {}
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Waits for a part that is being made elsewhere (by the player itself, usually) to be ready. */
+async function waitUntilReady(chunkId: string): Promise<ChunkRow> {
+  const supabase = createClient();
+  for (let i = 0; i < 45; i++) {
+    await sleep(4000);
+    const { data } = await supabase.from("ab_chunks").select("*").eq("id", chunkId).single();
+    const row = data as ChunkRow | null;
+    if (row?.status === "ready") return row;
+    if (row?.status === "failed") throw new Error(row.error ?? "Couldn't make the audio for part of this chapter.");
+    if (row?.status === "pending") {
+      // Handed back unfinished: make it here.
+      const res = await fetch(`/api/chunks/${chunkId}/generate`, { method: "POST" });
+      const j = await res.json().catch(() => ({}));
+      if (j.chunk?.status === "ready") return j.chunk as ChunkRow;
+    }
+  }
+  throw new Error("Part of this chapter is taking a long time to make. Try again in a few minutes.");
+}
+
 export async function loadOfflineBook(bookId: string): Promise<OfflineSnapshot | null> {
   if (!("caches" in window)) return null;
   const hit = await (await caches.open(AUDIO_CACHE)).match(snapUrl(bookId));
@@ -56,8 +116,10 @@ export async function downloadChapters(
       const res = await fetch(`/api/chunks/${c.id}/generate`, { method: "POST" });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error ?? "Couldn't make the audio.");
-      const fresh = j.chunk as ChunkRow;
-      if (fresh.status !== "ready") throw new Error(fresh.error ?? "Part of this chapter is still being made. Try again in a minute.");
+      let fresh = j.chunk as ChunkRow;
+      if (fresh.status === "failed") throw new Error(fresh.error ?? "Couldn't make the audio for part of this chapter.");
+      // Already being made (the player makes parts ahead of you): wait for it rather than giving up.
+      if (fresh.status !== "ready") fresh = await waitUntilReady(c.id);
       row = { ...row, status: "ready", audio_path: fresh.audio_path, duration_sec: fresh.duration_sec, timings: fresh.timings };
       updated.set(c.idx, row);
     }
@@ -87,6 +149,8 @@ export async function downloadChapters(
     savedAt: new Date().toISOString(),
   };
   await cache.put(snapUrl(book.id), new Response(JSON.stringify(snap), { headers: { "Content-Type": "application/json" } }));
+  await savePagesForOffline(book.id).catch(() => {});
+  await keepDownloads();
   return allChunks;
 }
 
@@ -116,6 +180,7 @@ export async function removeDownload(bookId: string): Promise<void> {
   const cache = await caches.open(AUDIO_CACHE);
   if (snap) await Promise.all(snap.chunks.map((c) => cache.delete(offlineAudioUrl(c.id))));
   await cache.delete(snapUrl(bookId));
+  await (await caches.open(PAGES_CACHE)).delete(bookPage(bookId));
 }
 
 /** Rough size of everything downloaded, in bytes. */

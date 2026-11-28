@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { BlobUrlCache } from "@/lib/audio/blob-cache";
 import { isCurrentTake } from "@/lib/audio/take";
 import { shouldOfferRecap } from "@/lib/book/recap";
-import { coverSrc } from "@/lib/cover";
+import { clothFor, coverSrc } from "@/lib/cover";
 import { backfillCover } from "@/lib/cover-image";
 import { BUCKET } from "@/lib/env";
 import { dayKey } from "@/lib/stats/streak";
@@ -13,6 +13,7 @@ import { estimateCost, type Cost } from "@/lib/tts/cost";
 import { forgetOfflineAudio, loadOfflineBook } from "@/lib/offline/books";
 import { mergeProgress, readLocalProgress, writeLocalProgress, type Progress } from "./progress";
 import { chunksToGenerate, needsApproval } from "./queue";
+import { bookArtwork } from "./artwork";
 import { chapterTimeline, fromChapterTime, toChapterTime, type Timeline } from "./timeline";
 
 export type ChunkMeta = Omit<ChunkRow, "text" | "user_id" | "claimed_at" | "updated_at">;
@@ -43,10 +44,13 @@ const CHUNK_COLS = "id,book_id,idx,chapter_idx,page,char_count,status,audio_path
 const SESSION_GAP_MS = 5 * 60_000;
 const MAX_PARALLEL = 2;
 
-/** 0.2 s of silence as a WAV data URL; playing it inside a tap unlocks audio on iOS. */
-function silentWav(): string {
+/**
+ * Silence as a WAV data URL. 0.2 s played inside a tap unlocks audio on iOS; a looping second of
+ * it keeps the phone's audio session alive while the next part is still on its way.
+ */
+function silentWav(seconds = 0.2): string {
   const rate = 8000;
-  const n = rate / 5;
+  const n = Math.round(rate * seconds);
   const buf = new ArrayBuffer(44 + n * 2);
   const v = new DataView(buf);
   const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -116,6 +120,10 @@ export class PlayerStore {
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private opening: string | null = null;
   private recapAudio: Promise<{ text: string; url: string } | null> | null = null;
+  /** Silence looping between parts (see holdWithSilence). */
+  private fillerOn = false;
+  private fillerTimer: ReturnType<typeof setTimeout> | undefined;
+  private fillerUrl = silentWav(1);
 
   constructor() {
     this.audio = new Audio();
@@ -135,6 +143,8 @@ export class PlayerStore {
   private set(patch: Partial<PlayerState>) {
     this.state = { ...this.state, ...patch };
     if (patch.chunks) this.dropStaleAudio();
+    // Nothing is waiting to play any more (paused, failed, needs approval): stop holding the audio session.
+    if (this.fillerOn && !this.state.waiting) this.stopFiller();
     this.listeners.forEach((l) => l());
   }
 
@@ -198,6 +208,8 @@ export class PlayerStore {
 
     const supabase = createClient();
     try {
+      // No connection: don't wait for requests that can't succeed, open the downloaded copy.
+      if (!navigator.onLine) throw new Error("You're offline and this book isn't downloaded.");
       const [bookRes, chRes, ckRes, prRes] = await Promise.all([
         supabase.from("ab_books").select("*").eq("id", bookId).single(),
         supabase.from("ab_chapters").select("idx,title,first_chunk,last_chunk,char_count").eq("book_id", bookId).order("idx"),
@@ -371,10 +383,22 @@ export class PlayerStore {
     try {
       const url = await this.blobs.get(chunk);
       if (token !== this.loadToken) return;
+      let started = false;
       if (this.loadedChunk !== idx || this.loadedPath !== chunk.audio_path) {
+        this.fillerOn = false;
+        clearTimeout(this.fillerTimer);
+        this.audio.loop = false;
         this.audio.src = url;
         this.loadedChunk = idx;
         this.loadedPath = chunk.audio_path;
+        this.audio.playbackRate = this.state.rate;
+        // From the top: press play right away, with no gap in which a locked phone decides the app has stopped.
+        if (autoplay && offset < 0.05) {
+          started = true;
+          void this.audio
+            .play()
+            .catch((e) => token === this.loadToken && this.set({ error: `Playback was blocked: ${e.message}`, playing: false, waiting: false }));
+        }
         await new Promise<void>((res) => {
           if (this.audio.readyState >= 1) return res();
           this.audio.addEventListener("loadedmetadata", () => res(), { once: true });
@@ -382,9 +406,9 @@ export class PlayerStore {
         });
       }
       if (token !== this.loadToken) return;
-      this.audio.currentTime = Math.min(offset, Math.max(0, (chunk.duration_sec ?? offset) - 0.05));
+      if (!started) this.audio.currentTime = Math.min(offset, Math.max(0, (chunk.duration_sec ?? offset) - 0.05));
       this.audio.playbackRate = this.state.rate;
-      if (autoplay) await this.audio.play().catch((e) => this.set({ error: `Playback was blocked: ${e.message}`, playing: false }));
+      if (autoplay && !started) await this.audio.play().catch((e) => this.set({ error: `Playback was blocked: ${e.message}`, playing: false }));
       this.set({ waiting: false });
       // Warm up the next chunk.
       const next = this.state.chunks[idx + 1];
@@ -422,6 +446,8 @@ export class PlayerStore {
     if (!prepared || this.state.recap.status === "done") return this.finishRecap(true);
     this.mode = "recap";
     this.loadedChunk = null;
+    this.fillerOn = false;
+    this.audio.loop = false;
     this.audio.src = prepared.url;
     this.audio.playbackRate = 1;
     this.set({ recap: { status: "playing", text: prepared.text }, waiting: false });
@@ -449,6 +475,7 @@ export class PlayerStore {
     }
     if (!this.unlocked && this.loadedChunk === null) {
       // Unlock the element inside the tap so later async play() calls are allowed on iOS.
+      this.audio.loop = false;
       this.audio.src = silentWav();
       this.audio.play().catch(() => {});
     }
@@ -549,6 +576,7 @@ export class PlayerStore {
 
   setRate(rate: number) {
     this.audio.playbackRate = rate;
+    this.audio.defaultPlaybackRate = rate;
     this.set({ rate });
     try {
       localStorage.setItem("ab-rate", String(rate));
@@ -579,6 +607,9 @@ export class PlayerStore {
 
   private stop() {
     this.saveProgress();
+    this.fillerOn = false;
+    clearTimeout(this.fillerTimer);
+    this.audio.loop = false;
     this.audio.pause();
     this.audio.removeAttribute("src");
     this.audio.load();
@@ -806,7 +837,9 @@ export class PlayerStore {
       if ("mediaSession" in navigator) navigator.mediaSession.playbackState = s;
     };
     a.addEventListener("playing", () => mediaState("playing"));
-    a.addEventListener("pause", () => mediaState("paused"));
+    // A part ending (the next one starts at once) or the silence between parts isn't a real pause:
+    // telling the phone "paused" there is what lets it put the app to sleep.
+    a.addEventListener("pause", () => !a.ended && !this.fillerOn && mediaState("paused"));
     a.addEventListener("play", () => {
       if (this.mode === "recap") return this.set({ playing: true, waiting: false });
       if (this.loadedChunk === null) return; // the silent unlock clip
@@ -870,8 +903,65 @@ export class PlayerStore {
         this.saveProgress();
         return;
       }
-      void this.load(next, 0, true);
+      this.handOff(next);
     });
+  }
+
+  /**
+   * One part has ended: start the next one in the same moment. On a locked iPhone (and in an
+   * installed web app in general) the phone suspends the app as soon as audio stops, so waiting
+   * for anything here, even a quick fetch, is what made playback die after a part or two.
+   */
+  private handOff(next: number) {
+    const chunk = this.state.chunks[next];
+    const url = chunk?.status === "ready" ? this.blobs.peek(chunk) : undefined;
+    if (chunk && url) {
+      ++this.loadToken;
+      this.fillerOn = false;
+      clearTimeout(this.fillerTimer);
+      this.audio.loop = false;
+      this.audio.src = url;
+      this.loadedChunk = next;
+      this.loadedPath = chunk.audio_path;
+      this.audio.playbackRate = this.state.rate;
+      void this.audio.play().catch((e) => this.set({ error: `Playback was blocked: ${e.message}`, playing: false }));
+      this.set({ pos: { chunkIdx: next, offsetSec: 0 }, waiting: false });
+      this.updateMediaSession();
+      const after = this.state.chunks[next + 1];
+      if (after?.status === "ready") this.blobs.get(after).catch(() => {});
+      this.pump();
+      return;
+    }
+    // The next part isn't here yet (still downloading or being made): keep the audio session
+    // alive with silence until it is, then load() swaps it in.
+    this.holdWithSilence();
+    void this.load(next, 0, true);
+  }
+
+  /** Plays looping silence so the phone keeps the app awake while the next part arrives (3 minutes at most). */
+  private holdWithSilence() {
+    this.loadedChunk = null;
+    this.loadedPath = null;
+    this.fillerOn = true;
+    this.set({ waiting: true, playing: false });
+    this.audio.loop = true;
+    this.audio.src = this.fillerUrl;
+    void this.audio.play().catch(() => {});
+    clearTimeout(this.fillerTimer);
+    this.fillerTimer = setTimeout(() => {
+      if (!this.fillerOn) return;
+      this.stopFiller();
+      this.set({ waiting: false, error: "The next part took too long to arrive. Press play to try again." });
+    }, 180_000);
+  }
+
+  private stopFiller() {
+    this.fillerOn = false;
+    clearTimeout(this.fillerTimer);
+    if (this.audio.loop) {
+      this.audio.loop = false;
+      this.audio.pause();
+    }
   }
 
   private startSync() {
@@ -942,19 +1032,23 @@ export class PlayerStore {
     this.pump();
   }
 
-  /** Fetches the cover once per photo, as a local image the lock screen can always show. */
+  /**
+   * Draws the book's lock-screen picture once per cover (photo, or cloth and title): a square
+   * image held in memory, so it shows even without a connection.
+   */
   private async loadArt(book: BookRow): Promise<void> {
     const src = coverSrc(book);
-    const key = `${book.id}|${src ?? ""}`;
+    const key = `${book.id}|${src ?? ""}|${book.title}|${book.author ?? ""}`;
     if (this.art?.key === key) return;
-    if (this.art?.url) URL.revokeObjectURL(this.art.url);
     this.art = { key, url: null };
-    if (!src) return;
     try {
-      const res = await fetch(src);
-      if (!res.ok) return;
-      const url = URL.createObjectURL(await res.blob());
-      if (this.art?.key !== key) return URL.revokeObjectURL(url);
+      let photo: Blob | null = null;
+      if (src) {
+        const res = await fetch(src).catch(() => null);
+        if (res?.ok) photo = await res.blob();
+      }
+      const url = await bookArtwork({ title: book.title, author: book.author, cloth: clothFor(book.id), photo });
+      if (this.art?.key !== key || !url) return;
       this.art = { key, url };
       if (this.state.book?.id === book.id) this.updateMediaSession(true);
     } catch {}
@@ -975,11 +1069,13 @@ export class PlayerStore {
       title,
       artist: book.title,
       album: book.author ?? "Pageturn",
-      artwork: [
-        ...(cover ? [{ src: cover, sizes: "600x900", type: "image/jpeg" }] : []),
-        { src: icon("/icons/icon-192.png"), sizes: "192x192", type: "image/png" },
-        { src: icon("/icons/icon-512.png"), sizes: "512x512", type: "image/png" },
-      ],
+      // Only the book's own picture once it's drawn: offered next to the app icon, phones pick the icon.
+      artwork: cover
+        ? [{ src: cover, sizes: "512x512", type: "image/jpeg" }]
+        : [
+            { src: icon("/icons/icon-192.png"), sizes: "192x192", type: "image/png" },
+            { src: icon("/icons/icon-512.png"), sizes: "512x512", type: "image/png" },
+          ],
     });
   }
 

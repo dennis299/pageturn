@@ -28,6 +28,8 @@ export async function getChunkAudio(chunk: { id: string; audio_path: string | nu
 /** Keeps a few object URLs alive (current + next chunks) and revokes the rest. */
 export class BlobUrlCache {
   private urls = new Map<string, Promise<string>>();
+  /** URLs that have finished loading, so the next part can start without waiting for anything. */
+  private resolved = new Map<string, string>();
   constructor(private max = 4) {}
 
   get(chunk: { id: string; audio_path: string | null }): Promise<string> {
@@ -36,11 +38,16 @@ export class BlobUrlCache {
     let p = this.urls.get(key);
     if (!p) {
       p = getChunkAudio(chunk).then((b) => URL.createObjectURL(b));
-      p.catch(() => this.urls.delete(key));
+      p.then((u) => this.urls.has(key) && this.resolved.set(key, u)).catch(() => this.urls.delete(key));
       this.urls.set(key, p);
       this.trim(key);
     }
     return p;
+  }
+
+  /** The part's audio URL if it's already loaded, without waiting. */
+  peek(chunk: { id: string; audio_path: string | null }): string | undefined {
+    return this.resolved.get(takeKey(chunk));
   }
 
   private trim(keep: string) {
@@ -49,6 +56,7 @@ export class BlobUrlCache {
       if (!oldest) break;
       this.urls.get(oldest)?.then((u) => setTimeout(() => URL.revokeObjectURL(u), 30_000)).catch(() => {});
       this.urls.delete(oldest);
+      this.resolved.delete(oldest);
     }
   }
 
@@ -58,11 +66,13 @@ export class BlobUrlCache {
       if (!chunkIds.some((id) => key.startsWith(`${id}|`))) continue;
       this.urls.get(key)?.then((u) => setTimeout(() => URL.revokeObjectURL(u), 30_000)).catch(() => {});
       this.urls.delete(key);
+      this.resolved.delete(key);
     }
   }
 
   clear() {
     for (const p of this.urls.values()) p.then((u) => URL.revokeObjectURL(u)).catch(() => {});
     this.urls.clear();
+    this.resolved.clear();
   }
 }
