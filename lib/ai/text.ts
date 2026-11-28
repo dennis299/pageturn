@@ -1,4 +1,5 @@
 import { HttpError } from "@/lib/http";
+import { openRouterKeys, withOpenRouterKey } from "@/lib/openrouter-keys";
 
 type Opts = { system: string; prompt: string; json?: boolean; imageBase64?: string };
 type Result = { text: string; provider: "openrouter" | "gemini"; model: string };
@@ -64,12 +65,12 @@ async function viaGemini(model: string, o: Opts, key: string): Promise<string> {
  */
 export async function generateText(o: Opts): Promise<Result> {
   const errors: string[] = [];
-  const orKey = process.env.OPENROUTER_API_KEY;
   const models = (process.env.OPENROUTER_TEXT_MODELS ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-  if (orKey) {
+  if (openRouterKeys().length) {
     for (const model of models) {
       try {
-        return { text: await viaOpenRouter(model, o, orKey), provider: "openrouter", model };
+        // A key that hit its daily cap hands over to the next account's key.
+        return { text: await withOpenRouterKey((k) => viaOpenRouter(model, o, k)), provider: "openrouter", model };
       } catch (e) {
         errors.push(`${model}: ${(e as Error).message}`);
       }

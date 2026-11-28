@@ -1,3 +1,4 @@
+import { openRouterKeys } from "@/lib/openrouter-keys";
 import { z } from "zod";
 import { getLimits } from "@/lib/auth/limits";
 import { jsonError } from "@/lib/http";
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
     if (limits.freeVoicesOnly && provider === "openrouter") voices = voices.filter((v) => v.free);
     const models = provider === "elevenlabs" ? ELEVEN_MODELS : provider === "gemini" ? GEMINI_TTS_MODELS : undefined;
     return Response.json(
-      { voices, models, allowed: true, configured: Boolean(process.env[{ elevenlabs: "ELEVENLABS_API_KEY", gemini: "GEMINI_API_KEY", openrouter: "OPENROUTER_API_KEY" }[provider]]) },
+      { voices, models, allowed: true, configured: Boolean(process.env[{ elevenlabs: "ELEVENLABS_API_KEY", gemini: "GEMINI_API_KEY", openrouter: "OPENROUTER_API_KEY" }[provider]] || (provider === "openrouter" && openRouterKeys().length)) },
       { headers: { "Cache-Control": "private, max-age=300" } },
     );
   } catch (e) {

@@ -1,3 +1,4 @@
+import { openRouterKeys } from "@/lib/openrouter-keys";
 import { z } from "zod";
 import { generateText } from "@/lib/ai/text";
 import { recapSource } from "@/lib/book/recap";
@@ -42,7 +43,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/books/[id]/
     const recapText = text.trim().replace(/\s+/g, " ").slice(0, 700);
 
     let voice = { provider: book.voice_provider as ProviderId, voiceId: book.voice_id as string, model: (book.voice_model ?? undefined) as string | undefined };
-    if (voice.provider === "elevenlabs" && process.env.OPENROUTER_API_KEY) {
+    if (voice.provider === "elevenlabs" && openRouterKeys().length) {
       const c = await elevenCredits().catch(() => null);
       if (c && c.remaining < 2000) voice = { provider: "openrouter", voiceId: "nadine", model: "heygen/heygen-voice-1-turbo:free" };
     }

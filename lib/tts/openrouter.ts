@@ -1,4 +1,5 @@
 import { HttpError } from "@/lib/http";
+import { withOpenRouterKey } from "@/lib/openrouter-keys";
 import { mp3DurationSec, pcmToMp3, wavToPcm } from "@/lib/audio/mp3";
 import type { TtsProvider, Voice } from "./types";
 
@@ -61,49 +62,57 @@ export const openrouter: TtsProvider = {
   },
 
   async synthesize({ text, voiceId, model }) {
-    const k = process.env.OPENROUTER_API_KEY;
-    if (!k) throw new HttpError(500, "OPENROUTER_API_KEY is not set. Create a free key at openrouter.ai/keys.");
     if (!model) throw new HttpError(400, "An OpenRouter voice needs a model.");
-    const request = (format: "mp3" | "pcm") =>
-      fetch("https://openrouter.ai/api/v1/audio/speech", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json", "X-Title": "Pageturn" },
-        body: JSON.stringify({ model, input: text, voice: voiceId, response_format: format }),
-      });
-    const errorOf = async (r: Response) => {
-      const body = await r.text().catch(() => "");
-      try {
-        return String(JSON.parse(body).error?.message ?? body);
-      } catch {
-        return body;
-      }
-    };
-
-    let res = await request(PCM_ONLY.has(model) ? "pcm" : "mp3");
-    if (!res.ok) {
-      let msg = await errorOf(res);
-      // Some models (HeyGen) only return raw PCM: ask again in that format and remember it.
-      if (res.status === 400 && /response_format.*pcm/i.test(msg)) {
-        PCM_ONLY.add(model);
-        res = await request("pcm");
-        msg = res.ok ? "" : await errorOf(res);
-      }
-      if (!res.ok) throw new HttpError(res.status === 429 ? 429 : res.status === 402 ? 402 : 502, `OpenRouter ${res.status}: ${msg.slice(0, 160)}`);
-    }
-    const type = res.headers.get("content-type") ?? "";
-    let audio = new Uint8Array(await res.arrayBuffer());
-    if (/pcm|L16/i.test(type)) {
-      const rate = Number(type.match(/rate=(\d+)/)?.[1] ?? 24000);
-      const channels = Number(type.match(/channels=(\d+)/)?.[1] ?? 1);
-      const all = new Int16Array(audio.buffer, audio.byteOffset, Math.floor(audio.byteLength / 2));
-      const mono = channels > 1 ? all.filter((_, i) => i % channels === 0) : all;
-      audio = pcmToMp3(mono, rate) as Uint8Array<ArrayBuffer>;
-    } else if (/wav/.test(type) || (audio[0] === 0x52 && audio[1] === 0x49 && audio[2] === 0x46)) {
-      const { pcm, sampleRate } = wavToPcm(audio);
-      audio = pcmToMp3(pcm, sampleRate) as Uint8Array<ArrayBuffer>;
-    }
-    const durationSec = mp3DurationSec(audio);
-    if (!durationSec) throw new HttpError(502, `OpenRouter returned audio we can't play (${type || "unknown type"}).`);
-    return { audio, durationSec };
+    // Each account's free requests run out for the day: carry on with the next key when one does.
+    const res = await withOpenRouterKey((k) => speak(k, text, voiceId, model));
+    return decode(res);
   },
 };
+
+async function speak(k: string, text: string, voiceId: string, model: string): Promise<Response> {
+  const request = (format: "mp3" | "pcm") =>
+    fetch("https://openrouter.ai/api/v1/audio/speech", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json", "X-Title": "Pageturn" },
+      body: JSON.stringify({ model, input: text, voice: voiceId, response_format: format }),
+    });
+  const errorOf = async (r: Response) => {
+    const body = await r.text().catch(() => "");
+    try {
+      return String(JSON.parse(body).error?.message ?? body);
+    } catch {
+      return body;
+    }
+  };
+
+  let res = await request(PCM_ONLY.has(model) ? "pcm" : "mp3");
+  if (!res.ok) {
+    let msg = await errorOf(res);
+    // Some models (HeyGen) only return raw PCM: ask again in that format and remember it.
+    if (res.status === 400 && /response_format.*pcm/i.test(msg)) {
+      PCM_ONLY.add(model);
+      res = await request("pcm");
+      msg = res.ok ? "" : await errorOf(res);
+    }
+    if (!res.ok) throw new HttpError(res.status === 429 ? 429 : res.status === 402 ? 402 : 502, `OpenRouter ${res.status}: ${msg.slice(0, 160)}`);
+  }
+  return res;
+}
+
+async function decode(res: Response): Promise<{ audio: Uint8Array; durationSec: number }> {
+  const type = res.headers.get("content-type") ?? "";
+  let audio = new Uint8Array(await res.arrayBuffer());
+  if (/pcm|L16/i.test(type)) {
+    const rate = Number(type.match(/rate=(\d+)/)?.[1] ?? 24000);
+    const channels = Number(type.match(/channels=(\d+)/)?.[1] ?? 1);
+    const all = new Int16Array(audio.buffer, audio.byteOffset, Math.floor(audio.byteLength / 2));
+    const mono = channels > 1 ? all.filter((_, i) => i % channels === 0) : all;
+    audio = pcmToMp3(mono, rate) as Uint8Array<ArrayBuffer>;
+  } else if (/wav/.test(type) || (audio[0] === 0x52 && audio[1] === 0x49 && audio[2] === 0x46)) {
+    const { pcm, sampleRate } = wavToPcm(audio);
+    audio = pcmToMp3(pcm, sampleRate) as Uint8Array<ArrayBuffer>;
+  }
+  const durationSec = mp3DurationSec(audio);
+  if (!durationSec) throw new HttpError(502, `OpenRouter returned audio we can't play (${type || "unknown type"}).`);
+  return { audio, durationSec };
+}
