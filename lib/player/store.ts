@@ -2,6 +2,7 @@
 import { toast } from "sonner";
 import { BlobUrlCache } from "@/lib/audio/blob-cache";
 import { isCurrentTake } from "@/lib/audio/take";
+import { displayTitle } from "@/lib/book/display";
 import { shouldOfferRecap } from "@/lib/book/recap";
 import { clothFor, coverSrc } from "@/lib/cover";
 import { backfillCover } from "@/lib/cover-image";
@@ -1059,7 +1060,7 @@ export class PlayerStore {
     const book = this.state.book;
     void this.loadArt(book);
     const ch = this.chapterOf(this.state.pos.chunkIdx);
-    const title = ch?.title ?? book.title;
+    const title = ch ? displayTitle(ch.title) : book.title;
     const cur = navigator.mediaSession.metadata;
     // Only when something changed: replacing the metadata on every part makes the iPhone lock screen redraw and flicker.
     if (!force && cur && cur.title === title && cur.artist === book.title) return;

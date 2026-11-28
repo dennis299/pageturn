@@ -1,4 +1,5 @@
 "use client";
+import { displayTitle } from "@/lib/book/display";
 import { useCallback, useEffect, useState } from "react";
 import { Bookmark, Check, CircleAlert, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -55,7 +56,7 @@ export function ChaptersSheet(p: SheetProps) {
                 aria-current={here ? "true" : undefined}
               >
                 <span className="tabular w-7 shrink-0 font-mono text-xs text-muted-foreground">{c.idx + 1}</span>
-                <span className={cn("min-w-0 flex-1 truncate", done && "text-muted-foreground")}>{c.title}</span>
+                <span className={cn("min-w-0 flex-1 truncate", done && "text-muted-foreground")}>{displayTitle(c.title)}</span>
                 <span className="tabular shrink-0 font-mono text-[11px] text-muted-foreground">
                   {failed ? (
                     <CircleAlert className="size-4 text-destructive" aria-label="Some audio failed" />
@@ -210,7 +211,7 @@ export function BookmarksSheet(p: SheetProps & { bookId: string }) {
                   p.onOpenChange(false);
                 }}
               >
-                <span className="block text-xs text-muted-foreground italic">{ch?.title}</span>
+                <span className="block text-xs text-muted-foreground italic">{ch ? displayTitle(ch.title) : ""}</span>
                 {b.quote && <span className="mt-1 line-clamp-3 block border-l-2 border-ribbon pl-3 font-serif">{b.quote}</span>}
                 {b.note && <span className="mt-1 block text-sm">{b.note}</span>}
               </button>
@@ -239,7 +240,7 @@ export function ApprovalSheet() {
     <BottomSheet
       open
       onOpenChange={(o) => !o && store.declineApproval()}
-      title={`Make audio for “${chapter.title}”?`}
+      title={`Make audio for “${displayTitle(chapter.title)}”?`}
       description={`${book.voice_name} is a paid voice. This chapter costs ${cost.label}.`}
     >
       {isEleven && credits !== null && (

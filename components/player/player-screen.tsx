@@ -24,6 +24,7 @@ import {
 import { BookCover } from "@/components/book-cover";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { displayTitle, shortVoiceName } from "@/lib/book/display";
 import { formatClock } from "@/lib/book/progress-math";
 import { bookTint, coverSrc } from "@/lib/cover";
 import { removeDownload } from "@/lib/offline/books";
@@ -33,6 +34,7 @@ import { DownloadButton } from "./download-button";
 import { EditBookSheet } from "./edit-book-sheet";
 import { usePlayer, usePlayerStore } from "./player-provider";
 import { RecapCard } from "./recap-card";
+import { PlayerSkeleton } from "@/components/skeletons";
 import { ApprovalSheet, BookmarksSheet, BottomSheet, ChaptersSheet, SleepSheet, SpeedSheet } from "./sheets";
 import { VoiceSheet } from "./voice-sheet";
 
@@ -117,18 +119,15 @@ export function PlayerScreen({ bookId }: { bookId: string }) {
   }, [flooded, tint]);
 
   if (!store || !book || book.id !== bookId) {
+    if (!error) return <PlayerSkeleton />;
     return (
-      <div className="min-h-app flex items-center justify-center p-8 text-muted-foreground" role="status">
-        {error ? (
-          <p className="max-w-sm text-center">
-            {error}{" "}
-            <Link href="/" className="underline">
-              Back to your shelf
-            </Link>
-          </p>
-        ) : (
-          <Loader2 className="size-6 animate-spin" aria-label="Opening book" />
-        )}
+      <div className="min-h-app flex items-center justify-center p-8 text-muted-foreground" role="alert">
+        <p className="max-w-sm text-center">
+          {error}{" "}
+          <Link href="/" className="underline">
+            Back to your shelf
+          </Link>
+        </p>
       </div>
     );
   }
@@ -231,7 +230,7 @@ function ListenPanel({ bar, open }: { bar: React.ReactNode; open: (s: SheetName)
         </div>
         <div className="min-w-0">
           <h1 className="line-clamp-2 font-serif text-[1.6rem] leading-[1.15] text-balance">{book.title}</h1>
-          <p className="mt-1.5 truncate text-[15px] text-foreground/70">{ch?.title ?? book.author}</p>
+          <p className="mt-1.5 truncate text-[15px] text-foreground/70">{ch ? displayTitle(ch.title) : book.author}</p>
         </div>
         <Scrubber />
         <Transport />
@@ -342,7 +341,7 @@ function Controls({ open }: { open: (s: SheetName) => void }) {
       </button>
       <button type="button" className={item} onClick={() => open("voice")} aria-label={`Voice: ${voice}. Change voice`}>
         <Mic className={icon} aria-hidden />
-        <span className="max-w-full truncate">{voice}</span>
+        <span className="max-w-full truncate">{shortVoiceName(voice)}</span>
       </button>
     </div>
   );
@@ -364,7 +363,7 @@ function ReaderDock({ open }: { open: (s: SheetName) => void }) {
       <div className="glass flex items-center gap-1 rounded-full p-1.5 pl-2.5">
         <BookCover id={book.id} title={book.title} coverPath={book.cover_path} size="sm" className="w-8 rounded-[2px_5px_5px_2px]" />
         <div className="min-w-0 flex-1 px-2">
-          <p className="truncate text-[13px] font-medium">{ch?.title ?? book.title}</p>
+          <p className="truncate text-[13px] font-medium">{ch ? displayTitle(ch.title) : book.title}</p>
           <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-foreground/15" role="presentation">
             <div className="h-full rounded-full bg-foreground/70 transition-[width] duration-300" style={{ width: `${Math.round(through * 100)}%` }} />
           </div>

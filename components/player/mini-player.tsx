@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, Pause, Play } from "lucide-react";
 import { BookCover } from "@/components/book-cover";
+import { displayTitle } from "@/lib/book/display";
 import { bookTint } from "@/lib/cover";
 import { cn } from "@/lib/utils";
 import { usePlayer, usePlayerStore } from "./player-provider";
@@ -32,7 +33,7 @@ export function MiniPlayer({ variant }: { variant: "bar" | "rail" }) {
         <BookCover id={book.id} title={book.title} coverPath={book.cover_path} progress={progress} size="sm" className="w-9 rounded-[2px_5px_5px_2px]" />
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium">{book.title}</span>
-          <span className="block truncate text-xs text-foreground/65">{chapter?.title}</span>
+          <span className="block truncate text-xs text-foreground/65">{chapter ? displayTitle(chapter.title) : ""}</span>
         </span>
       </Link>
       <button
