@@ -218,7 +218,7 @@ export class PlayerStore {
       // No connection: don't wait for requests that can't succeed, open the downloaded copy.
       if (!navigator.onLine) throw new Error("You're offline and this book isn't downloaded.");
       const [bookRes, chRes, ckRes, prRes] = await Promise.all([
-        supabase.from("ab_books").select("*").eq("id", bookId).single(),
+        supabase.from("ab_books").select("*").eq("id", bookId).is("deleted_at", null).single(),
         supabase.from("ab_chapters").select("idx,title,first_chunk,last_chunk,char_count").eq("book_id", bookId).order("idx"),
         supabase.from("ab_chunks").select(CHUNK_COLS).eq("book_id", bookId).order("idx").range(0, 19999),
         supabase.from("ab_progress").select("chunk_idx,offset_sec,updated_at").eq("book_id", bookId).maybeSingle(),

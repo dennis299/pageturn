@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BUCKET } from "@/lib/env";
+import { purgeBook } from "@/lib/book/delete";
 import { HttpError, jsonError } from "@/lib/http";
 import { requireUser } from "@/lib/supabase/server";
 
@@ -52,22 +53,22 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/books/[id]
   }
 }
 
-/** Deletes a book: its audio and PDF in storage, then the rows (chapters, parts, progress, bookmarks cascade). */
-export async function DELETE(_request: Request, ctx: RouteContext<"/api/books/[id]">) {
+/**
+ * Deletes a book. Normally it moves to Recently deleted (Settings), where it can be restored for
+ * 30 days with everything intact. `?forever=1` removes it for good: its files, then its rows.
+ */
+export async function DELETE(request: Request, ctx: RouteContext<"/api/books/[id]">) {
   try {
     const { supabase, user } = await requireUser();
     const { id } = await ctx.params;
-    const folder = `${user.id}/${id}`;
-    for (;;) {
-      const { data: files } = await supabase.storage.from(BUCKET).list(folder, { limit: 1000 });
-      if (!files?.length) break;
-      const { error } = await supabase.storage.from(BUCKET).remove(files.map((f) => `${folder}/${f.name}`));
-      if (error) throw error;
-      if (files.length < 1000) break;
+    if (new URL(request.url).searchParams.get("forever") === "1") {
+      await purgeBook(supabase, user.id, id);
+      return Response.json({ deleted: true });
     }
-    const { error } = await supabase.from("ab_books").delete().eq("id", id);
+    const { data, error } = await supabase.from("ab_books").update({ deleted_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
     if (error) throw error;
-    return Response.json({ deleted: true });
+    if (!data) throw new HttpError(404, "That book isn't on your shelf any more.");
+    return Response.json({ binned: true });
   } catch (e) {
     return jsonError(e);
   }

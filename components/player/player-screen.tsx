@@ -454,10 +454,23 @@ function MoreMenu({ open, className }: { open: (s: SheetName) => void; className
     setDeleting(false);
     if (!res?.ok) return toast.error("Couldn't delete the book. Check your connection and try again.");
     setConfirming(false);
+    // It's in Recently deleted now, with everything kept; only this device's downloads are cleared.
     await removeDownload(book.id).catch(() => {});
-    localStorage.removeItem(`ab-progress:${book.id}`);
     store.close();
-    toast.success(`Deleted ${book.title}`);
+    const { id, title } = book;
+    toast(`Moved “${title}” to Recently deleted`, {
+      description: "Restore it from Settings within 30 days.",
+      duration: 10_000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const r = await fetch(`/api/books/${id}/restore`, { method: "POST" }).catch(() => null);
+          if (!r?.ok) return toast.error("Couldn't restore it. Try from Settings → Recently deleted.");
+          toast.success(`“${title}” is back on your shelf`);
+          router.refresh();
+        },
+      },
+    });
     router.push("/");
     router.refresh();
   }
@@ -493,7 +506,7 @@ function MoreMenu({ open, className }: { open: (s: SheetName) => void; className
         <DialogHeader>
           <DialogTitle className="font-serif text-2xl font-normal">Delete “{book?.title}”?</DialogTitle>
           <DialogDescription>
-            Its audio, bookmarks and your place are removed for good, on every device. The PDF goes too, so you&apos;d have to import it again.
+            It moves to Recently deleted in Settings, with its audio, bookmarks and your place. You can restore it there for 30 days; after that it&apos;s removed for good.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="grid grid-cols-2 gap-2">

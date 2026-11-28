@@ -21,7 +21,7 @@ export async function GET() {
     monthStart.setUTCHours(0, 0, 0, 0);
     const [{ data: limits }, { data: books }, { data: chunks }] = await Promise.all([
       admin.from("ab_user_limits").select("*").in("user_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
-      admin.from("ab_books").select("user_id").in("user_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
+      admin.from("ab_books").select("user_id").is("deleted_at", null).in("user_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
       admin
         .from("ab_chunks")
         .select("user_id,duration_sec")

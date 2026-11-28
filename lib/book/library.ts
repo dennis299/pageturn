@@ -19,7 +19,7 @@ export type ShelfBook = {
 /** Books with progress, most recently listened first. */
 export async function loadShelf(supabase: SupabaseClient): Promise<ShelfBook[]> {
   const [{ data: books, error }, { data: progress }, { data: chapters }] = await Promise.all([
-    supabase.from("ab_books").select("id,title,author,voice_name,total_chars,finished_at,created_at,cover_path,cover_color").order("created_at", { ascending: false }),
+    supabase.from("ab_books").select("id,title,author,voice_name,total_chars,finished_at,created_at,cover_path,cover_color").is("deleted_at", null).order("created_at", { ascending: false }),
     supabase.from("ab_progress").select("book_id,chunk_idx,offset_sec,updated_at"),
     supabase.from("ab_chapters").select("book_id,idx,title,first_chunk,last_chunk,char_count").order("idx"),
   ]);

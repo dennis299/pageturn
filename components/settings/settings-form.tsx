@@ -1,4 +1,5 @@
 "use client";
+import { RecentlyDeleted } from "./recently-deleted";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Bell, BellOff, ChevronDown, Loader2, LogOut, Trash2 } from "lucide-react";
@@ -159,6 +160,8 @@ export function SettingsForm({
           </ul>
         )}
       </Section>
+
+      <RecentlyDeleted />
 
       <Section title="Appearance">
         <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">

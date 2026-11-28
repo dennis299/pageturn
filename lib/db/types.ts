@@ -26,6 +26,8 @@ export type BookRow = {
   cover_color: string | null;
   created_at: string;
   finished_at: string | null;
+  /** Set while the book is in Recently deleted (removed for good 30 days later). */
+  deleted_at?: string | null;
 };
 
 export type ChapterDbRow = {
