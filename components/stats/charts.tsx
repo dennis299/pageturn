@@ -11,11 +11,12 @@ export function MinutesBars({ data, goal }: { data: { day: string; minutes: numb
   const W = 380;
   const H = 180;
   const pad = { t: 18, r: 6, b: 24, l: 26 };
-  const max = Math.max(goal * 1.25, ...data.map((d) => d.minutes), 10);
+  // Round the top of the scale up to a tidy number, so the ticks read 0 / 15 / 30, not 0 / 13 / 25.
+  const max = Math.ceil(Math.max(goal * 1.25, ...data.map((d) => d.minutes), 10) / 10) * 10;
   const step = (W - pad.l - pad.r) / data.length;
   const bw = Math.max(6, step - 4);
   const y = (v: number) => pad.t + (H - pad.t - pad.b) * (1 - v / max);
-  const ticks = [0, Math.round(max / 2), Math.round(max)];
+  const ticks = [0, max / 2, max];
   const h = hover !== null ? data[hover] : null;
 
   return (

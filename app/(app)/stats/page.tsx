@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { MinutesBars, StreakHeatmap } from "@/components/stats/charts";
 import { GoalRing } from "@/components/stats/goal-ring";
-import { formatDuration } from "@/lib/book/progress-math";
+import { formatDuration, percentRead } from "@/lib/book/progress-math";
 import { loadStats } from "@/lib/stats/load";
 import { requireUser } from "@/lib/supabase/server";
 
@@ -96,12 +96,12 @@ export default async function StatsPage() {
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 font-serif text-lg leading-snug">{b.title}</span>
                     <span className="tabular mt-1 block text-sm text-muted-foreground">
-                      {Math.round(b.percent * 100)}% read · {formatDuration(b.secondsLeft)} left
+                      {percentRead(b.percent)}% read · {formatDuration(b.secondsLeft)} left
                     </span>
                     <span
                       className="mt-2 block h-1 overflow-hidden rounded-full bg-muted"
                       role="progressbar"
-                      aria-valuenow={Math.round(b.percent * 100)}
+                      aria-valuenow={percentRead(b.percent)}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-label={`${b.title} progress`}

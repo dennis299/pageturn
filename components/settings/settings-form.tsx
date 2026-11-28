@@ -120,8 +120,9 @@ export function SettingsForm({
 
       <Section
         title="Daily reminder"
-        description="One nudge in the evening if you haven't reached your goal yet. On iPhone this works once Pageturn is added to your Home Screen (Share → Add to Home Screen)."
+        description="One nudge in the evening if you haven't reached your goal yet."
       >
+        <p className="ios-only -mt-2 mb-3 text-sm text-muted-foreground">On iPhone this works once Pageturn is added to your Home Screen (Share → Add to Home Screen).</p>
         <Button variant="outline" className="h-11" onClick={togglePush} disabled={pushBusy}>
           {pushBusy ? <Loader2 className="animate-spin" aria-hidden /> : push ? <BellOff aria-hidden /> : <Bell aria-hidden />}
           {push ? "Turn reminders off" : "Turn reminders on"}
@@ -201,7 +202,7 @@ export function SettingsForm({
                   </div>
                   <p className="tabular mt-2 font-mono text-sm">
                     {credits.remaining.toLocaleString("en-US")} of {credits.limit.toLocaleString("en-US")} left
-                    {credits.resetsAt && <span className="text-muted-foreground"> · resets {new Date(credits.resetsAt).toLocaleDateString()}</span>}
+                    {credits.resetsAt && <span className="text-muted-foreground"> · resets {new Date(credits.resetsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>}
                   </p>
                 </>
               ) : (

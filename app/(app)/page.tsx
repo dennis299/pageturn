@@ -7,7 +7,7 @@ import { TodayGoal } from "@/components/library/today-goal";
 import { buttonVariants } from "@/components/ui/button";
 import { loadShelf, type ShelfBook } from "@/lib/book/library";
 import { displayTitle } from "@/lib/book/display";
-import { formatDuration } from "@/lib/book/progress-math";
+import { formatDuration, percentRead } from "@/lib/book/progress-math";
 import { bookTint } from "@/lib/cover";
 import { requireUser } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ const tintOf = (b: ShelfBook) => bookTint({ id: b.id, cover_color: b.coverColor 
 function status(b: ShelfBook): string {
   if (b.finished) return "Finished";
   if (!b.lastListened) return "Not started";
-  return `${Math.max(1, Math.round(b.percent * 100))}% read`;
+  return `${percentRead(b.percent)}% read`;
 }
 
 export default async function ShelfPage() {

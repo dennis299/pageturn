@@ -257,12 +257,15 @@ function ListenPanel({ bar, open }: { bar: React.ReactNode; open: (s: SheetName)
           <BookCover id={book.id} title={book.title} author={book.author} coverPath={book.cover_path} size="lg" className="w-[min(56vw,15rem)] sm:w-56 lg:w-[min(13rem,24vh)]" />
         </div>
         <div className="min-w-0">
-          <h1 className="line-clamp-2 font-serif text-[1.6rem] leading-[1.15] text-balance">{book.title}</h1>
+          <h1 className="line-clamp-2 font-serif text-[1.6rem] leading-[1.15] text-pretty">{book.title}</h1>
           <p className="mt-1.5 truncate text-[15px] text-foreground/70">{ch ? displayTitle(ch.title) : book.author}</p>
         </div>
         <Scrubber />
         <Transport />
         <Controls open={open} />
+        <p className="mt-3 hidden text-center text-xs text-foreground/60 lg:block">
+          <kbd className="font-sans">Space</kbd> play or pause · <kbd className="font-sans">← →</kbd> skip · <kbd className="font-sans">Shift + ← →</kbd> chapter
+        </p>
         <div className="mt-4 flex flex-col gap-3 empty:hidden">
           <VoiceNotice />
           <StatusLine onSwitchVoice={() => open("voice")} />
@@ -362,7 +365,7 @@ function Controls({ open }: { open: (s: SheetName) => void }) {
       </button>
       <button type="button" className={item} onClick={() => open("bookmarks")}>
         <Bookmark className={icon} aria-hidden />
-        Bookmark
+        Bookmarks
       </button>
       <button type="button" className={cn(item, sleep && "text-foil")} onClick={() => open("sleep")} aria-label={sleep ? "Sleep timer on" : "Sleep timer"}>
         <Moon className={cn(icon, sleep && "fill-current text-foil")} aria-hidden />
@@ -386,8 +389,16 @@ function ReaderDock({ open }: { open: (s: SheetName) => void }) {
   const ch = store.chapterOf(idx);
   const through = ch ? (idx - ch.firstChunk + 1) / (ch.lastChunk - ch.firstChunk + 1) : 0;
   const round = "glass-btn flex size-11 shrink-0 items-center justify-center rounded-full";
+  const mark = usePlayer((s) => s.listenMark);
+  // Reading on in silence moved your place away from where the voice stopped: one tap back.
+  const away = mark && !playing && !waiting && mark.chunkIdx !== idx;
   return (
     <div className="reader-dock mt-10 flex flex-col gap-2">
+      {away && (
+        <button type="button" onClick={() => store.backToListening()} className="glass mx-auto flex min-h-11 items-center gap-2 rounded-full px-4 text-sm">
+          <RotateCcw className="size-4" aria-hidden /> Back to where you stopped listening
+        </button>
+      )}
       <StatusLine onSwitchVoice={() => open("voice")} urgentOnly />
       <div className="glass flex items-center gap-1 rounded-full p-1.5 pl-2.5">
         <BookCover id={book.id} title={book.title} coverPath={book.cover_path} size="sm" className="w-8 rounded-[2px_5px_5px_2px]" />
@@ -435,7 +446,7 @@ function TextSizeSheet({ open, onOpenChange, size, onSize }: { open: boolean; on
         ))}
       </div>
       <p className="reader mt-5 font-serif text-foreground/85" style={{ fontSize: `${SIZES[size]}rem` }}>
-        Every evening at a quarter past six, Ada climbed the iron ladder and lit the last gas lamp in the city.
+        This is how your book will read. Pick the size that lets you settle in without squinting, even late at night.
       </p>
     </BottomSheet>
   );

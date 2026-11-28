@@ -179,6 +179,12 @@ export function BookText({ className }: { className?: string }) {
     ),
   );
 
+  const activeRef = useRef(active);
+  // Declared before the effects that read it, so they see this render's sentence.
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+
   // Follow the voice, but only when you're not scrolling yourself, and only when the sentence is
   // about to leave the comfortable middle of the screen, so the page never moves under your finger.
   useEffect(() => {
@@ -204,9 +210,12 @@ export function BookText({ className }: { className?: string }) {
     // While the voice is reading, moving on to the next part is not a jump: following the voice
     // (above) keeps the sentence in view without yanking the page at every part.
     if (!newChapter && store?.getState().playing) return;
+    // Your exact sentence when the voice has been there, centred so it's never under the bars.
+    const sentence = activeRef.current >= 0 ? root.current?.querySelector<HTMLElement>(`[data-n="${activeRef.current}"]`) : null;
+    appScrolledAt.current = Date.now();
+    if (sentence) return sentence.scrollIntoView({ block: "center" });
     const el = root.current?.querySelector<HTMLElement>(`[data-chunk-start="${chunkIdx}"]`);
     if (!el) return;
-    appScrolledAt.current = Date.now();
     if (chapter && chunkIdx === chapter.firstChunk) root.current?.closest(".app-scroll")?.scrollTo({ top: 0 });
     else el.scrollIntoView({ block: "start" });
     // eslint-disable-next-line react-hooks/exhaustive-deps

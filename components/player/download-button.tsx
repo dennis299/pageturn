@@ -60,16 +60,16 @@ export function DownloadButton() {
 
   if (busy)
     return (
-      <Button variant="ghost" className="h-11 justify-start gap-3" disabled>
+      <Button variant="ghost" className="h-11 w-full justify-start gap-3 px-2 font-normal" disabled>
         <Loader2 className="animate-spin" aria-hidden /> {busy}
       </Button>
     );
   return missing.length ? (
-    <Button variant="ghost" className="h-11 justify-start gap-3" onClick={download}>
+    <Button variant="ghost" className="h-11 w-full justify-start gap-3 px-2 font-normal" onClick={download}>
       <CloudDownload aria-hidden /> Download {missing.length > 1 ? "this and the next chapter" : "this chapter"}
     </Button>
   ) : (
-    <Button variant="ghost" className="h-11 justify-start gap-3" onClick={remove}>
+    <Button variant="ghost" className="h-11 w-full justify-start gap-3 px-2 font-normal" onClick={remove}>
       <CloudOff aria-hidden /> Remove downloads ({saved.length} {saved.length === 1 ? "chapter" : "chapters"})
     </Button>
   );

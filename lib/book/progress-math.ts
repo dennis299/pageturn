@@ -28,6 +28,12 @@ export function remainingSeconds(totalChars: number, percent: number): number {
 }
 
 /** "2 h 10 min" / "14 min" / "40 s". */
+/** "37%" for a book's progress, the same everywhere: anything begun shows at least 1%. */
+export function percentRead(fraction: number): number {
+  if (!(fraction > 0)) return 0;
+  return Math.max(1, Math.round(fraction * 100));
+}
+
 export function formatDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   if (s < 60) return `${s} s`;

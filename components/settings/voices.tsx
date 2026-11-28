@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Mic } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { VoicePicker, type VoiceChoice } from "@/components/voice/voice-picker";
 import { createClient } from "@/lib/supabase/client";
@@ -11,10 +12,10 @@ import { DEFAULT_PREFS, loadVoicePrefs, type VoicePrefs } from "@/lib/voice-pref
 import { cn } from "@/lib/utils";
 
 const ROUTE_LABELS: Record<RouteKey, { name: string; note: string }> = {
-  openrouter_free: { name: "Free voice (Nadine, OpenRouter)", note: "Free · daily limit" },
-  gemini: { name: "Gemini (Sulafat)", note: "Your free AI Studio key · 10 a day" },
-  kokoro: { name: "Kokoro (Heart)", note: "≈ $0.28 a book" },
-  elevenlabs: { name: "ElevenLabs", note: "Your credits · uses your default ElevenLabs voice, or Jon" },
+  openrouter_free: { name: "Nadine", note: "Free · a limited number of parts each day" },
+  gemini: { name: "Sulafat", note: "Free · about 10 parts a day" },
+  kokoro: { name: "Heart", note: "Paid · about $0.28 a whole book" },
+  elevenlabs: { name: "ElevenLabs", note: "Paid · uses your ElevenLabs credits" },
 };
 
 async function saveSettings(patch: Record<string, unknown>) {
@@ -143,14 +144,14 @@ export function VoicesSection({ isOwner }: { isOwner: boolean }) {
             <li key={r.key} className={cn("flex min-h-14 items-center gap-2 px-3 py-2", !r.on && "opacity-60")}>
               <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">{r.on ? idx + 1 : "–"}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{ROUTE_LABELS[r.key].name}</span>
+                <span className="block text-sm font-medium">{ROUTE_LABELS[r.key].name}</span>
                 {r.key === "elevenlabs" && eleven?.remaining === 0 ? (
-                  <span className="block truncate text-xs text-destructive">
+                  <span className="block text-xs text-destructive">
                     No credits left this month, so it&apos;s skipped
                     {eleven.resetsAt ? ` until ${new Date(eleven.resetsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
                   </span>
                 ) : (
-                  <span className="block truncate text-xs text-muted-foreground">{ROUTE_LABELS[r.key].note}</span>
+                  <span className="block text-xs text-muted-foreground">{ROUTE_LABELS[r.key].note}</span>
                 )}
               </span>
               {r.on && (
@@ -178,15 +179,17 @@ export function VoicesSection({ isOwner }: { isOwner: boolean }) {
       </ol>
 
       {isOwner && (
-        <label className="mt-5 flex min-h-12 items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-0.5 size-5 accent-[var(--foil)]" checked={prefs.askBeforePaid} onChange={(e) => setAsk(e.target.checked)} />
-          <span>
+        <div className="mt-5 flex min-h-12 items-start justify-between gap-4 rounded-xl border border-border p-3 text-sm">
+          <label htmlFor="ask-paid" className="min-w-0">
             <span className="block font-medium">Ask before paid chapters</span>
             <span className="block text-xs text-muted-foreground">
-              Off: ElevenLabs and other paid voices just keep reading until their credit runs out, then the list above takes over.
+              {prefs.askBeforePaid
+                ? "On: a paid voice asks before making each new stretch of chapters."
+                : "Off: paid voices keep reading until their credit runs out, then the list above takes over."}
             </span>
-          </span>
-        </label>
+          </label>
+          <Switch id="ask-paid" className="mt-1" checked={prefs.askBeforePaid} onCheckedChange={(on) => setAsk(on)} />
+        </div>
       )}
 
       <Sheet open={picking} onOpenChange={setPicking}>

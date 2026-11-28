@@ -550,6 +550,8 @@ html[data-platform="android"] .press:active { transform: scale(0.93); transition
 @keyframes launch-out { to { opacity: 0; visibility: hidden; } }
 @keyframes launch-release { to { pointer-events: none; } }
 html[data-splash="seen"] .launch-splash { display: none; }
+/* Notes that only make sense on an iPhone. */
+html:not([data-platform="ios"]) .ios-only { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .launch-stamp, .launch-ribbon, .launch-mark { animation: none; }
   .launch-glint { animation: none; visibility: hidden; }

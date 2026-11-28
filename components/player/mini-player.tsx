@@ -15,10 +15,13 @@ export function MiniPlayer({ variant }: { variant: "bar" | "rail" }) {
   const playing = usePlayer((s) => s.playing);
   const waiting = usePlayer((s) => s.waiting);
   const chunkIdx = usePlayer((s) => s.pos?.chunkIdx ?? 0);
+  const finished = usePlayer((s) => s.finished);
   const path = usePathname();
   if (!store || !book || path === `/book/${book.id}`) return null;
   // On the shelf the Continue card already shows your book: the strip appears there only while playing.
   if (path === "/" && !playing && !waiting) return null;
+  // A finished book isn't "now playing": the strip only keeps it while it's actually playing.
+  if (finished && !playing && !waiting) return null;
   const chapter = store.chapterOf(chunkIdx);
   const progress = store.getState().chunks.length ? chunkIdx / store.getState().chunks.length : 0;
   const tint = bookTint(book);

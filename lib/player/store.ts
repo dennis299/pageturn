@@ -33,6 +33,8 @@ export type PlayerState = {
   sleep: { endsAt: number; minutes: number } | { endOfChapter: true } | null;
   /** The voice changed on its own (the old one hit a limit): said in the player until you dismiss it. */
   voiceNotice: { name: string; from: string } | null;
+  /** Where you last paused the voice, so reading on in silence can always go back to it. */
+  listenMark: { chunkIdx: number; offsetSec: number } | null;
   credits: number | null;
   approvalFor: number | null;
   error: string | null;
@@ -88,6 +90,7 @@ export const initialPlayerState: PlayerState = {
   rate: 1,
   sleep: null,
   voiceNotice: null,
+  listenMark: null,
   credits: null,
   approvalFor: null,
   error: null,
@@ -131,6 +134,8 @@ export class PlayerStore {
   private fillerOn = false;
   private fillerTimer: ReturnType<typeof setTimeout> | undefined;
   private fillerUrl = silentWav(1);
+  /** The place last sent to the server, so just opening a book doesn't re-save it (and promote it to "Continue"). */
+  private savedPos: { chunkIdx: number; offsetSec: number } | null = null;
 
   constructor() {
     this.audio = new Audio();
@@ -260,6 +265,7 @@ export class PlayerStore {
     const pos = merged ? { chunkIdx: Math.min(Math.max(0, merged.chunkIdx), last), offsetSec: merged.offsetSec } : { chunkIdx: 0, offsetSec: 0 };
     const lastListenedAt = merged && Date.parse(merged.updatedAt) > 0 ? merged.updatedAt : null;
     this.set({ book, chapters, chunks, pos, offline, finished: Boolean(book.finished_at), lastListenedAt, recap: { status: "none", text: null } });
+    this.savedPos = { ...pos };
     this.mode = "book";
     this.recapAudio = null;
     this.retried.clear();
@@ -873,6 +879,15 @@ export class PlayerStore {
     this.play();
   }
 
+  /** Back to where you stopped listening, after reading on in silence. */
+  backToListening() {
+    const m = this.state.listenMark;
+    if (!m) return;
+    this.set({ listenMark: null });
+    this.seekTo(m.chunkIdx, m.offsetSec);
+    this.persistLocal(true);
+  }
+
   dismissVoiceNotice() {
     this.set({ voiceNotice: null });
   }
@@ -952,6 +967,12 @@ export class PlayerStore {
   saveProgress(opts: { beacon?: boolean; finished?: boolean } = {}) {
     const b = this.state.book;
     if (!b) return;
+    // Nothing new (you only opened the book, or looked away): don't touch the saved place's time,
+    // or the shelf would treat a book you merely opened as the one you're reading.
+    const p = this.state.pos;
+    const same = this.savedPos && this.savedPos.chunkIdx === p.chunkIdx && Math.abs(this.savedPos.offsetSec - p.offsetSec) < 0.5;
+    if (same && !opts.finished && this.listened <= 0.5) return;
+    this.savedPos = { ...p };
     const updatedAt = new Date().toISOString();
     writeLocalProgress(b.id, { ...this.state.pos, updatedAt });
     const body = JSON.stringify({
@@ -989,13 +1010,15 @@ export class PlayerStore {
       if (this.mode === "recap") return this.set({ playing: true, waiting: false });
       if (this.loadedChunk === null) return; // the silent unlock clip
       this.lastTick = performance.now();
-      this.set({ playing: true, waiting: false });
+      this.set({ playing: true, waiting: false, listenMark: null });
       this.startSync();
     });
     a.addEventListener("pause", () => {
       if (this.mode === "recap") return this.set({ playing: false });
       if (this.loadedChunk === null) return;
-      this.set({ playing: false });
+      // A real pause (not a part ending): remember the spot, so reading on can find its way back.
+      if (!a.ended) this.set({ playing: false, listenMark: { ...this.state.pos } });
+      else this.set({ playing: false });
       this.stopSync();
     });
     a.addEventListener("timeupdate", () => {
