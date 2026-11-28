@@ -1,4 +1,5 @@
 "use client";
+import { displayTitle } from "@/lib/book/display";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import type { SentenceTiming } from "@/lib/db/types";
@@ -86,8 +87,21 @@ const ParagraphView = memo(function ParagraphView({
   onTap: (s: Sentence) => void;
 }) {
   const Tag = para.heading ? "h2" : "p";
+  // Keyboard: each paragraph is one stop (not every sentence); Enter or Space starts listening there.
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    onTap(para.sentences[0]);
+  };
   return (
-    <Tag className={cn(para.heading && "mb-5 font-serif text-[1.45em] leading-tight italic text-balance")}>
+    <Tag
+      tabIndex={0}
+      onKeyDown={onKey}
+      className={cn(
+        "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foil",
+        para.heading && "mb-5 font-serif text-[1.45em] leading-tight italic text-balance",
+      )}
+    >
       {para.sentences.map((s) => (
         <span
           key={s.n}
@@ -96,7 +110,7 @@ const ParagraphView = memo(function ParagraphView({
           onClick={() => onTap(s)}
           className={cn("sentence scroll-mt-28", s.n === active ? "sentence-active" : (heard || (active >= 0 && s.n < active)) && "is-heard")}
         >
-          {s.text}{" "}
+          {para.heading ? displayTitle(s.text) : s.text}{" "}
         </span>
       ))}
     </Tag>

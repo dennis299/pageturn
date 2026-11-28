@@ -17,6 +17,8 @@ export function MiniPlayer({ variant }: { variant: "bar" | "rail" }) {
   const chunkIdx = usePlayer((s) => s.pos?.chunkIdx ?? 0);
   const path = usePathname();
   if (!store || !book || path === `/book/${book.id}`) return null;
+  // On the shelf the Continue card already shows your book: the strip appears there only while playing.
+  if (path === "/" && !playing && !waiting) return null;
   const chapter = store.chapterOf(chunkIdx);
   const progress = store.getState().chunks.length ? chunkIdx / store.getState().chunks.length : 0;
   const tint = bookTint(book);
@@ -33,7 +35,7 @@ export function MiniPlayer({ variant }: { variant: "bar" | "rail" }) {
         <BookCover id={book.id} title={book.title} coverPath={book.cover_path} progress={progress} size="sm" className="w-9 rounded-[2px_5px_5px_2px]" />
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium">{book.title}</span>
-          <span className="block truncate text-xs text-foreground/65">{chapter ? displayTitle(chapter.title) : ""}</span>
+          <span className="block truncate text-xs text-foreground/80">{chapter ? displayTitle(chapter.title) : ""}</span>
         </span>
       </Link>
       <button

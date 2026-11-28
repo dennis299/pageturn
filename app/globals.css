@@ -379,7 +379,11 @@
 }
 
 /* ---------- Player ---------- */
-.player-panel { position: relative; isolation: isolate; }
+/* Not layered, so it wins over Tailwind utilities: keep position out of it at desktop size, where
+   the panel is lg:sticky (a plain "relative" here used to unpin it and scroll the controls away). */
+.player-panel { isolation: isolate; }
+@media (max-width: 1023px) { .player-panel { position: relative; } }
+@media (min-width: 1024px) { .player-panel { max-height: calc(100dvh - 4rem); } }
 /* On a phone the colour runs up behind the clock. */
 @media (max-width: 1023px) {
   .player-panel {
@@ -490,3 +494,68 @@ html[data-platform="android"] [data-slot="button"] { border-radius: 999px; }
 html[data-platform="android"] .rounded-2xl { border-radius: 28px; }
 html[data-platform="android"] .press { transition: transform 380ms var(--spring), background-color 150ms ease, color 150ms ease; }
 html[data-platform="android"] .press:active { transform: scale(0.93); transition-duration: 90ms; }
+
+/* ---- Launch ------------------------------------------------------------------------------
+   The opening moment (components/launch-splash.tsx). The mark sits where the iPhone launch image
+   draws it (a fifth of the screen wide, centred a little above the middle) so the hand-off is
+   seamless. Then, like gold foil stamped into a cover: the P presses in and lifts, a band of light
+   crosses the foil and the ribbon drops and settles. At 1 s the mark rises away and the screen
+   dissolves into the app. */
+.launch-splash {
+  --mark-w: min(20vw, 120px);
+  position: fixed; inset: 0; z-index: 9999;
+  background: radial-gradient(ellipse 45% 45% at 50% 44%, rgb(217 180 90 / 0.1), transparent), #0b1411;
+  /* Holds taps while it covers the app (no blind taps on hidden controls); lets go as the exit starts. */
+  animation:
+    launch-out 360ms cubic-bezier(0.4, 0, 1, 1) 1000ms forwards,
+    launch-release 1ms linear 1000ms forwards;
+}
+.launch-mark {
+  position: absolute; width: var(--mark-w); height: auto; overflow: visible;
+  left: calc(50% - var(--mark-w) / 2);
+  top: calc(44vh - var(--mark-w) * 204 / 140 / 2);
+  animation: launch-lift 360ms cubic-bezier(0.4, 0, 1, 1) 1000ms forwards;
+}
+/* Pivot in the logo's own units (the P's centre, 60% down), not its contents' box, which the
+   sliding glint would stretch and shift. */
+.launch-stamp {
+  transform-box: view-box; transform-origin: 128px 107px;
+  animation: launch-stamp 640ms cubic-bezier(0.16, 1, 0.3, 1) 100ms both;
+}
+.launch-glint {
+  transform-box: fill-box;
+  animation: launch-glint 620ms cubic-bezier(0.45, 0, 0.2, 1) 260ms both;
+}
+.launch-ribbon {
+  transform-box: fill-box; transform-origin: 50% 0;
+  animation: launch-ribbon 820ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+}
+@keyframes launch-stamp {
+  0% { transform: scale(1); }
+  22% { transform: scale(0.93); }
+  60% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+@keyframes launch-glint {
+  from { transform: skewX(-20deg) translateX(-140%); }
+  to { transform: skewX(-20deg) translateX(320%); }
+}
+@keyframes launch-ribbon {
+  0% { transform: scaleY(1); }
+  20% { transform: scaleY(0.82); }
+  55% { transform: scaleY(1.42); }
+  100% { transform: scaleY(1); }
+}
+@keyframes launch-lift { to { transform: translateY(-14px) scale(0.94); opacity: 0; } }
+@keyframes launch-out { to { opacity: 0; visibility: hidden; } }
+@keyframes launch-release { to { pointer-events: none; } }
+html[data-splash="seen"] .launch-splash { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .launch-stamp, .launch-ribbon, .launch-mark { animation: none; }
+  .launch-glint { animation: none; visibility: hidden; }
+  .launch-splash {
+    animation:
+      launch-out 240ms ease-out 300ms forwards,
+      launch-release 1ms linear 300ms forwards;
+  }
+}

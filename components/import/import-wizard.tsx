@@ -23,11 +23,19 @@ import { extractPdf } from "@/lib/pdf/extract";
 import { renderPageForOcr } from "@/lib/pdf/render";
 import type { CleanPage, ExtractedPdf } from "@/lib/pdf/types";
 import { createClient } from "@/lib/supabase/client";
+import { estimateCost } from "@/lib/tts/cost";
 import { loadVoicePrefs } from "@/lib/voice-prefs";
 import { cn } from "@/lib/utils";
 import { PageThumb } from "./page-thumb";
 
 type Step = "file" | "pages" | "chapters" | "voice";
+
+/** What the whole book would cost in this voice, said on the final button (you only pay for what you listen to). */
+function bookCostLabel(v: VoiceChoice, chars: number): string {
+  if (v.provider === "gemini") return "free";
+  const c = estimateCost(chars, v.provider, v.model, v.pricing);
+  return c.unit === "free" ? "free" : `${c.label} for the whole book`;
+}
 
 /** The voice a book saved "without a voice" starts with: the free one, so nothing is ever charged. */
 const FREE_PLACEHOLDER: VoiceChoice = { provider: "openrouter", voiceId: "nadine", voiceName: "Nadine", model: "heygen/heygen-voice-1-turbo:free" };
@@ -414,7 +422,7 @@ export function ImportWizard() {
           />
           <div className="flex flex-col gap-2">
             <Button className="h-12 text-base" disabled={!voice} onClick={() => create()}>
-              {voice ? `Make my audiobook with ${voice.voiceName}` : "Pick a voice to continue"}
+              {voice ? `Make my audiobook with ${voice.voiceName} · ${bookCostLabel(voice, totalChars)}` : "Pick a voice to continue"}
             </Button>
             <Button variant="ghost" className="h-12 text-base" onClick={() => create(false)}>
               Save without a voice

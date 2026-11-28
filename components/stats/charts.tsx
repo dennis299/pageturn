@@ -20,7 +20,8 @@ export function MinutesBars({ data, goal }: { data: { day: string; minutes: numb
 
   return (
     <figure className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Minutes listened per day for the last 14 days. Goal ${goal} minutes.`}>
+      {/* Capped so the labels stay at reading size on a wide screen instead of growing with it. */}
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-xl" role="img" aria-label={`Minutes listened per day for the last 14 days. Goal ${goal} minutes.`}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={1} />
@@ -52,7 +53,8 @@ export function MinutesBars({ data, goal }: { data: { day: string; minutes: numb
           );
         })}
         <line x1={pad.l} x2={W - pad.r} y1={y(goal)} y2={y(goal)} stroke="var(--foreground)" strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="4 4" />
-        <text x={W - pad.r} y={y(goal) - 6} textAnchor="end" className="fill-muted-foreground text-[10px]">
+        {/* A halo in the card's colour keeps the label readable where a tall bar runs behind it. */}
+        <text x={W - pad.r} y={y(goal) - 6} textAnchor="end" className="fill-muted-foreground text-[10px]" stroke="var(--card)" strokeWidth={3} paintOrder="stroke">
           Goal {goal} min
         </text>
       </svg>

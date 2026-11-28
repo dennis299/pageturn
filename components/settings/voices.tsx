@@ -51,7 +51,7 @@ export function VoicesSection({ isOwner }: { isOwner: boolean }) {
   if (!prefs) {
     return (
       <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <h2 className="font-medium">Voices</h2>
+        <h2 className="font-serif text-xl">Voices</h2>
         <p className="mt-2 text-sm text-muted-foreground">Loading…</p>
       </section>
     );
@@ -118,7 +118,7 @@ export function VoicesSection({ isOwner }: { isOwner: boolean }) {
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <h2 className="font-medium">Voices</h2>
+      <h2 className="font-serif text-xl">Voices</h2>
       <p className="mt-1 text-sm text-muted-foreground">To change the voice of one book, tap the voice name on its player.</p>
 
       <div className="mt-4 flex items-center gap-3 rounded-xl border border-border p-3">

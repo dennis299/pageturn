@@ -146,7 +146,7 @@ export function GuestsSection() {
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <h2 className="font-medium">Guests</h2>
+      <h2 className="font-serif text-xl">Guests</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Let someone try Pageturn with their own private shelf. You set their limits; they never see your books or use your paid voices unless you allow it.
       </p>

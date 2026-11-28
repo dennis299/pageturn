@@ -65,7 +65,9 @@ export function ChaptersSheet(p: SheetProps) {
                 <span className="tabular w-7 shrink-0 font-mono text-xs text-muted-foreground">{c.idx + 1}</span>
                 <span className={cn("min-w-0 flex-1 truncate", done && "text-muted-foreground")}>{displayTitle(c.title)}</span>
                 <span className="tabular shrink-0 font-mono text-[11px] text-muted-foreground">
-                  {failed ? (
+                  {done ? (
+                    <Check className="size-4" aria-label="Listened" />
+                  ) : failed ? (
                     <CircleAlert className="size-4 text-destructive" aria-label="Some audio failed" />
                   ) : ready === part.length ? (
                     formatDuration(part.reduce((s, x) => s + (x.duration_sec ?? 0), 0))

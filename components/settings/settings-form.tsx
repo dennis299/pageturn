@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
-import { Bell, BellOff, Loader2, LogOut, Trash2 } from "lucide-react";
+import { Bell, BellOff, ChevronDown, Loader2, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -23,7 +23,7 @@ function urlBase64ToUint8Array(base64: string) {
 function Section({ title, children, description }: { title: string; description?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <h2 className="font-medium">{title}</h2>
+      <h2 className="font-serif text-xl">{title}</h2>
       {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -100,8 +100,6 @@ export function SettingsForm({
 
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <VoicesSection isOwner={isOwner} />
-
       <Section title="Daily goal" description="Minutes of listening a day. Meeting it keeps your streak going.">
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Daily goal in minutes">
           {GOALS.map((g) => (
@@ -128,26 +126,6 @@ export function SettingsForm({
           {push ? "Turn reminders off" : "Turn reminders on"}
         </Button>
       </Section>
-
-      {isOwner && <GuestsSection />}
-
-      {isOwner && (
-      <Section title="ElevenLabs credits" description="Shared with your YouTube narration.">
-        {credits ? (
-          <>
-            <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={credits.remaining} aria-valuemax={credits.limit} aria-label="Credits left">
-              <div className="h-full bg-chart-mark" style={{ width: `${(credits.remaining / Math.max(1, credits.limit)) * 100}%` }} />
-            </div>
-            <p className="tabular mt-2 font-mono text-sm">
-              {credits.remaining.toLocaleString("en-US")} of {credits.limit.toLocaleString("en-US")} left
-              {credits.resetsAt && <span className="text-muted-foreground"> · resets {new Date(credits.resetsAt).toLocaleDateString()}</span>}
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">Checking…</p>
-        )}
-      </Section>
-      )}
 
       <Section title="Downloads" description={usage !== null ? `About ${(usage / 1e6).toFixed(0)} MB stored on this device.` : undefined}>
         {downloads === null ? (
@@ -198,6 +176,38 @@ export function SettingsForm({
           ))}
         </div>
       </Section>
+
+      {/* Voice plumbing lives here, below the everyday settings: you rarely need it. */}
+      <details className="group rounded-2xl border border-border bg-card open:pb-2">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 sm:px-6 [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="block font-serif text-xl">Voices{isOwner ? " and guests" : ""}</span>
+            <span className="block text-sm text-muted-foreground">Default voice, what to use when one runs out{isOwner ? ", guests and ElevenLabs credits" : ""}</span>
+          </span>
+          <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="flex flex-col gap-4 px-2 pb-2 sm:px-3">
+          <VoicesSection isOwner={isOwner} />
+          {isOwner && <GuestsSection />}
+          {isOwner && (
+            <Section title="ElevenLabs credits" description="Shared with your YouTube narration.">
+              {credits ? (
+                <>
+                  <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={credits.remaining} aria-valuemax={credits.limit} aria-label="Credits left">
+                    <div className="h-full bg-chart-mark" style={{ width: `${(credits.remaining / Math.max(1, credits.limit)) * 100}%` }} />
+                  </div>
+                  <p className="tabular mt-2 font-mono text-sm">
+                    {credits.remaining.toLocaleString("en-US")} of {credits.limit.toLocaleString("en-US")} left
+                    {credits.resetsAt && <span className="text-muted-foreground"> · resets {new Date(credits.resetsAt).toLocaleDateString()}</span>}
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Checking…</p>
+              )}
+            </Section>
+          )}
+        </div>
+      </details>
 
       <Section title="Account" description={email}>
         <ChangePassword />

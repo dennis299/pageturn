@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { clothFor, coverSrc } from "@/lib/cover";
 
@@ -9,12 +10,14 @@ type Props = {
   coverPath?: string | null;
   /** 0..1, how far through the book you are: sets the ribbon length. */
   progress?: number;
+  /** Read to the end: a gold seal instead of a ribbon all the way down the cover. */
+  finished?: boolean;
   size?: "sm" | "md" | "lg";
   className?: string;
 };
 
 /** A book's cover: its photo when it has one, otherwise cloth with a gold-stamped title. A ribbon marks your place. */
-export function BookCover({ id, title, author, coverPath, progress = 0, size = "md", className }: Props) {
+export function BookCover({ id, title, author, coverPath, progress = 0, finished = false, size = "md", className }: Props) {
   const ribbon = Math.min(1, Math.max(0, progress));
   const src = coverSrc({ id, cover_path: coverPath });
   return (
@@ -49,9 +52,14 @@ export function BookCover({ id, title, author, coverPath, progress = 0, size = "
       )}
       {/* The spine's shadow and a soft sheen, so a flat photo still reads as a bound book. */}
       <div className="book-sheen pointer-events-none absolute inset-0 z-10" />
-      {ribbon > 0 && (
+      {finished && (
+        <div className="absolute right-[7%] bottom-[5%] z-20 flex aspect-square w-[20%] max-w-9 min-w-4 items-center justify-center rounded-full bg-[#0b1411]/75 text-[#e2c373] ring-1 ring-[#e2c373]/70 backdrop-blur-sm">
+          <Check className="size-[60%]" strokeWidth={2.5} />
+        </div>
+      )}
+      {ribbon > 0 && !finished && (
         <div
-          className="ribbon-tail absolute top-0 right-[16%] z-20 w-[9%] max-w-3.5 min-w-1.5 bg-ribbon shadow-[1px_0_2px_rgb(0_0_0/0.4)]"
+          className="ribbon-tail absolute top-0 right-[5%] z-20 w-[9%] max-w-3.5 min-w-1.5 bg-ribbon shadow-[1px_0_2px_rgb(0_0_0/0.4)]"
           style={{ height: `${Math.max(10, ribbon * 100)}%` }}
         />
       )}

@@ -477,6 +477,23 @@ export class PlayerStore {
     if (continuePlaying) void this.load(this.state.pos.chunkIdx, this.state.pos.offsetSec, true);
   }
 
+  /**
+   * Plays a book from outside its player (the shelf's Continue card). Audio is unlocked inside the
+   * tap, so the play that follows once the book has loaded is allowed on iPhone.
+   */
+  playBook(bookId: string) {
+    if (!this.unlocked) {
+      this.audio.loop = false;
+      this.audio.src = silentWav();
+      this.audio.play().catch(() => {});
+      this.unlocked = true;
+    }
+    if (this.state.book?.id === bookId && !this.opening) return this.play();
+    void this.open(bookId).then(() => {
+      if (this.state.book?.id === bookId) this.play();
+    });
+  }
+
   /** Call from a tap. */
   play() {
     if (!this.state.book) return;

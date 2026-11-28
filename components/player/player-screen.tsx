@@ -108,6 +108,32 @@ export function PlayerScreen({ bookId }: { bookId: string }) {
     else store?.wantAudio();
   }, [store, reading]);
 
+  // Keyboard: Space plays or pauses, arrows skip back 15 s / forward 30 s, Shift+arrows change chapter.
+  // Ignored while typing, or while a sheet or dialog is open.
+  useEffect(() => {
+    if (!store) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName) || t.closest("[role=dialog]"))) return;
+      if (document.querySelector("[role=dialog]")) return;
+      if (e.key === " ") {
+        e.preventDefault();
+        store.toggle();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (e.shiftKey) store.prevChapter();
+        else store.seekBy(-15);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (e.shiftKey) store.nextChapter();
+        else store.seekBy(30);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [store]);
+
   // On a phone the book's colour runs up behind the clock while you listen.
   const tint = book ? bookTint(book) : null;
   const flooded = Boolean(tint) && !wide && view === "listen";
@@ -228,7 +254,7 @@ function ListenPanel({ bar, open }: { bar: React.ReactNode; open: (s: SheetName)
       <div className="relative z-10 flex flex-1 flex-col">
         {bar}
         <div className="flex flex-1 items-center justify-center py-5">
-          <BookCover id={book.id} title={book.title} author={book.author} coverPath={book.cover_path} size="lg" className="w-[min(56vw,15rem)] sm:w-56 lg:w-52" />
+          <BookCover id={book.id} title={book.title} author={book.author} coverPath={book.cover_path} size="lg" className="w-[min(56vw,15rem)] sm:w-56 lg:w-[min(13rem,24vh)]" />
         </div>
         <div className="min-w-0">
           <h1 className="line-clamp-2 font-serif text-[1.6rem] leading-[1.15] text-balance">{book.title}</h1>
@@ -277,7 +303,7 @@ function Scrubber() {
         className="scrubber h-9 w-full cursor-pointer appearance-none bg-transparent"
         style={{ ["--pct" as string]: `${pct}%` }}
       />
-      <div className="tabular flex items-center justify-between text-xs text-foreground/65">
+      <div className="tabular flex items-center justify-between text-xs text-foreground/75">
         <span>{formatClock(shown)}</span>
         <span>
           Chapter {(chapter?.idx ?? 0) + 1} of {count}
@@ -344,7 +370,7 @@ function Controls({ open }: { open: (s: SheetName) => void }) {
       </button>
       <button type="button" className={item} onClick={() => open("voice")} aria-label={`Voice: ${voice}. Change voice`}>
         <Mic className={icon} aria-hidden />
-        <span className="max-w-full truncate">{shortVoiceName(voice)}</span>
+        Voice
       </button>
     </div>
   );
@@ -452,7 +478,7 @@ function MoreMenu({ open, className }: { open: (s: SheetName) => void; className
           <Pencil aria-hidden /> Book details and cover
         </DropdownMenuItem>
         <DropdownMenuItem onClick={later("voice")} className="h-11 gap-3">
-          <Mic aria-hidden /> Change voice
+          <Mic aria-hidden /> Change voice{book ? ` · ${shortVoiceName(book.voice_name)}` : ""}
         </DropdownMenuItem>
         <div className="flex flex-col">
           <DownloadButton />

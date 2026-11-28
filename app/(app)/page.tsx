@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Play, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { BookCover } from "@/components/book-cover";
+import { ContinuePlay } from "@/components/library/continue-play";
 import { TodayGoal } from "@/components/library/today-goal";
 import { buttonVariants } from "@/components/ui/button";
 import { loadShelf, type ShelfBook } from "@/lib/book/library";
+import { displayTitle } from "@/lib/book/display";
 import { formatDuration } from "@/lib/book/progress-math";
 import { bookTint } from "@/lib/cover";
 import { requireUser } from "@/lib/supabase/server";
@@ -43,7 +45,7 @@ export default async function ShelfPage() {
       ) : (
         <>
           {current && (
-            <section aria-label="Pick up where you left off" className="mt-6">
+            <section aria-label="Pick up where you left off" className="relative mt-6">
               <Link
                 href={`/book/${current.id}`}
                 className="book-card press-card group flex items-center gap-4 rounded-[1.75rem] p-4 sm:gap-6 sm:p-5"
@@ -53,7 +55,7 @@ export default async function ShelfPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] text-white/70">Continue</p>
                   <p className="mt-0.5 line-clamp-2 font-serif text-[1.35rem] leading-tight sm:text-2xl">{current.title}</p>
-                  {current.chapterTitle && <p className="mt-1 truncate text-sm text-white/75">{current.chapterTitle}</p>}
+                  {current.chapterTitle && <p className="mt-1 truncate text-sm text-white/75">{displayTitle(current.chapterTitle)}</p>}
                   <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/20" role="presentation">
                     <div className="h-full rounded-full bg-white/90" style={{ width: `${Math.max(2, Math.round(current.percent * 100))}%` }} />
                   </div>
@@ -61,11 +63,10 @@ export default async function ShelfPage() {
                     {status(current)}, about {formatDuration(current.secondsLeft)} left
                   </p>
                 </div>
-                <span className="flex size-12 shrink-0 items-center justify-center self-end rounded-full bg-white text-black transition-transform group-hover:scale-105">
-                  <Play className="size-5 translate-x-px fill-current" aria-hidden />
-                  <span className="sr-only">Open {current.title}</span>
-                </span>
+                {/* Room for the play button, which sits over this corner (outside the link). */}
+                <span className="size-12 shrink-0 self-end" aria-hidden />
               </Link>
+              <ContinuePlay bookId={current.id} title={current.title} />
             </section>
           )}
 
@@ -83,6 +84,7 @@ export default async function ShelfPage() {
                       author={b.author}
                       coverPath={b.coverPath}
                       progress={b.percent}
+                      finished={b.finished}
                       className="transition-transform duration-200 group-hover:-translate-y-1"
                     />
                     <p className="mt-3 line-clamp-2 text-[15px] leading-snug font-medium">{b.title}</p>

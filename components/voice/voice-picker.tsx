@@ -20,9 +20,9 @@ type VoicesResponse = { voices: Voice[]; models?: readonly { id: string; name: s
 type Credits = { remaining: number; limit: number; resetsAt: string | null };
 
 const TABS: { id: ProviderId; label: string; hint: string }[] = [
-  { id: "openrouter", label: "Free & cheap", hint: "OpenRouter" },
-  { id: "elevenlabs", label: "ElevenLabs", hint: "Best quality" },
-  { id: "gemini", label: "Gemini", hint: "Expressive" },
+  { id: "openrouter", label: "Free & cheap", hint: "Most voices" },
+  { id: "elevenlabs", label: "Premium", hint: "ElevenLabs" },
+  { id: "gemini", label: "Expressive", hint: "Gemini" },
 ];
 
 const KEY_NAME: Record<ProviderId, string> = {
@@ -150,8 +150,11 @@ export function VoicePicker({
         <p className="flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
           <span>
-            Add <code className="font-mono text-xs">{KEY_NAME[tab]}</code> to the app&apos;s environment to use these voices.
-            {tab === "openrouter" && " A free key from openrouter.ai/keys works for the free voices."}
+            These voices aren&apos;t set up on this app yet. Try another tab.
+            <span className="mt-1 block text-xs text-muted-foreground">
+              For the app&apos;s owner: add <code className="font-mono">{KEY_NAME[tab]}</code> to its environment
+              {tab === "openrouter" ? " (a free key from openrouter.ai/keys is enough)." : "."}
+            </span>
           </span>
         </p>
       )}
@@ -165,7 +168,7 @@ export function VoicePicker({
 
       {(tab === "openrouter" ? orModels.length > 0 : Boolean(current?.models?.length)) && (
         <label className="flex flex-col gap-2 text-sm">
-          <span className="font-medium">Model</span>
+          <span className="font-medium">Voice engine</span>
           <select
             value={activeModel ?? ""}
             onChange={(e) => {
