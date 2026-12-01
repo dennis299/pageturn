@@ -5,8 +5,12 @@ import type { ExtractedPdf, Line, OutlineEntry, PageText } from "./types";
 
 type RawItem = { str: string; x: number; y: number; size: number; width: number; eol: boolean };
 
-/** Groups positioned text items into visual lines (top-to-bottom, left-to-right). */
-function toLines(items: RawItem[], pageHeight: number): Line[] {
+/**
+ * Groups positioned text items into visual lines (top-to-bottom, left-to-right). A wide empty gap
+ * inside a line means two things side by side (body text and a quote box in the margin, two
+ * columns, table cells), so each side becomes its own line.
+ */
+function toLines(items: RawItem[], pageHeight: number, pageWidth: number): Line[] {
   const sorted = items.filter((i) => i.str.trim()).sort((a, b) => b.y - a.y || a.x - b.x);
   const lines: { y: number; size: number; parts: RawItem[] }[] = [];
   for (const it of sorted) {
@@ -18,19 +22,34 @@ function toLines(items: RawItem[], pageHeight: number): Line[] {
       lines.push({ y: it.y, size: it.size, parts: [it] });
     }
   }
-  return lines.map((l) => {
+  const out: Line[] = [];
+  for (const l of lines) {
     const parts = l.parts.sort((a, b) => a.x - b.x);
-    let text = "";
-    let end = -Infinity;
+    let seg: { text: string; size: number; x: number; end: number } | null = null;
+    const flush = () => {
+      if (!seg) return;
+      const text = seg.text.replace(/\s+/g, " ").trim();
+      if (text)
+        out.push({ text, y: 1 - l.y / pageHeight, fontSize: Math.round(seg.size * 10) / 10, x: seg.x / pageWidth, x1: seg.end / pageWidth });
+      seg = null;
+    };
     for (const p of parts) {
+      const gap = seg ? p.x - seg.end : 0;
+      // Ordinary word spaces are well under one em; a gap of two ems or more is a gutter.
+      if (seg && gap > 2 * Math.max(p.size, seg.size)) flush();
+      if (!seg) {
+        seg = { text: p.str, size: p.size, x: p.x, end: p.x + p.width };
+        continue;
+      }
       // pdf.js can split one word into several pieces; only add a space where there's a visible gap.
-      const gap = p.x - end;
-      const needsSpace = text && !text.endsWith(" ") && !p.str.startsWith(" ") && gap > p.size * 0.15;
-      text += (needsSpace ? " " : "") + p.str;
-      end = p.x + p.width;
+      const needsSpace = !seg.text.endsWith(" ") && !p.str.startsWith(" ") && gap > p.size * 0.15;
+      seg.text += (needsSpace ? " " : "") + p.str;
+      seg.size = Math.max(seg.size, p.size);
+      seg.end = Math.max(seg.end, p.x + p.width);
     }
-    return { text: text.replace(/\s+/g, " ").trim(), y: 1 - l.y / pageHeight, fontSize: Math.round(l.size * 10) / 10 };
-  });
+    flush();
+  }
+  return out;
 }
 
 async function readOutline(pdf: PDFDocumentProxy): Promise<OutlineEntry[]> {
@@ -69,7 +88,7 @@ export async function extractFromDoc(pdf: PDFDocumentProxy, onProgress?: (done: 
   const pages: PageText[] = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
-    const { height } = page.getViewport({ scale: 1 });
+    const { height, width } = page.getViewport({ scale: 1 });
     const content = await page.getTextContent();
     const items: RawItem[] = (content.items as TextItem[])
       .filter((i) => typeof i.str === "string")
@@ -81,7 +100,7 @@ export async function extractFromDoc(pdf: PDFDocumentProxy, onProgress?: (done: 
         width: i.width,
         eol: i.hasEOL,
       }));
-    pages.push({ page: n, lines: toLines(items, height) });
+    pages.push({ page: n, lines: toLines(items, height, width) });
     page.cleanup();
     onProgress?.(n, pdf.numPages);
   }

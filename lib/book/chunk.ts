@@ -4,7 +4,8 @@ import type { ChapterDraft, ChapterRow, ChunkDraft } from "./types";
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const ENDS_SENTENCE = /[.!?:;"”’)\]]$/;
 
-type Piece = { text: string; page: number };
+/** `title`: a heading inside the chapter ("Experiences Create Ideas"), read as a sentence of its own. */
+type Piece = { text: string; page: number; title?: boolean };
 
 /** Splits the title's paragraph out of its start page, so text before it stays in the previous chapter. */
 function titleIndex(paragraphs: string[], title: string): number {
@@ -42,17 +43,19 @@ export function buildChunks(
     for (let p = ch.page; p <= endPage; p++) {
       const page = byPage.get(p);
       if (!page) continue;
-      let paras = page.paragraphs;
+      const titles = new Set(page.titles ?? []);
+      let from = 0;
+      let to = page.paragraphs.length;
       if (p === ch.page) {
-        const at = titleIndex(paras, ch.title);
-        if (at >= 0) paras = paras.slice(at + 1);
+        const at = titleIndex(page.paragraphs, ch.title);
+        if (at >= 0) from = at + 1;
       }
       if (next && p === next.page) {
         const at = titleIndex(page.paragraphs, next.title);
         if (p === ch.page) continue; // two chapters on one page: let the next chapter keep its text
-        paras = at >= 0 ? page.paragraphs.slice(0, at) : [];
+        to = at >= 0 ? at : 0;
       }
-      for (const text of paras) chapterPieces[ci].push({ text, page: p });
+      for (let k = from; k < to; k++) chapterPieces[ci].push({ text: page.paragraphs[k], page: p, title: titles.has(k) });
     }
   });
 
@@ -64,6 +67,15 @@ export function buildChunks(
     let full = /[.!?:]$/.test(title) ? title : `${title}.`;
     const offsets: { at: number; page: number }[] = [{ at: 0, page: ch.page }];
     for (const piece of chapterPieces[ci]) {
+      if (piece.title) {
+        // A heading: its own sentence, on its own line, with a full stop so the voice pauses
+        // after it instead of running it into the next sentence.
+        if (/[\p{L}\d]$/u.test(full)) full += ".";
+        full += "\n";
+        offsets.push({ at: full.length, page: piece.page });
+        full += /[.!?:]$/.test(piece.text) ? piece.text : `${piece.text}.`;
+        continue;
+      }
       if (/[a-z]-$/.test(full) && /^[a-z]/.test(piece.text)) {
         // A word hyphenated across a page or paragraph break: "remark-" + "able".
         full = full.slice(0, -1);

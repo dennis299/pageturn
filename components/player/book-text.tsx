@@ -213,7 +213,12 @@ export function BookText({ className }: { className?: string }) {
     // Your exact sentence when the voice has been there, centred so it's never under the bars.
     const sentence = activeRef.current >= 0 ? root.current?.querySelector<HTMLElement>(`[data-n="${activeRef.current}"]`) : null;
     appScrolledAt.current = Date.now();
-    if (sentence) return sentence.scrollIntoView({ block: "center" });
+    // Never return what scrollIntoView gives back: newer Chrome returns a Promise, React then
+    // calls it as this effect's clean-up and the whole page crashes ("This page couldn't load").
+    if (sentence) {
+      sentence.scrollIntoView({ block: "center" });
+      return;
+    }
     const el = root.current?.querySelector<HTMLElement>(`[data-chunk-start="${chunkIdx}"]`);
     if (!el) return;
     if (chapter && chunkIdx === chapter.firstChunk) root.current?.closest(".app-scroll")?.scrollTo({ top: 0 });

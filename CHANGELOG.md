@@ -2,6 +2,27 @@
 
 What changed in Pageturn, newest first. Each entry is one or more commits on `master`; Vercel deploys every push.
 
+## 2026-12-01: Smarter PDF reading and a desktop crash fix
+
+**The voice reads headings like a narrator**
+- Headings inside a chapter ("Experiences Create Ideas") are read as their own sentence with a pause, instead of being run into the next sentence ("Experiences Create Ideas our minds are…"). This works even when the heading is printed in the same size type as the body, and on scanned (OCR) pages too.
+- Running headers at the top of the page are never read, including a section's own header that repeats on only a few pages, or one set in small, spaced-out capitals ("U N D E R S T A N D I N G  T H E  P R O C E S S").
+- Chapter labels printed after their title come first: "Chapter 1: General Knowledge", not "General Knowledge Chapter 1". Same for "Introduction:", "Preview:" and "Section One" (was "SectionOne").
+- A title printed one word per line is read as one title ("The Adweek Copywriting Handbook", not "The. Adweek. Copywriting. Handbook.").
+- A large first line that carries on in smaller type stays one sentence.
+
+**Margin notes and quote boxes**
+- Text in the page margin is no longer merged into the line beside it ("…instrument-rated multi- copywriters have a…").
+- Margin quotes that only repeat the page's own text, and lone margin labels like "Axiom 12", are left out. Other margin notes are kept as their own paragraph.
+
+**Better chapters**
+- When a book numbers its chapters ("Chapter 1", "Chapter 2"…), only those and the named sections around them (Introduction, Part, Section, Preview, Epilogue, Appendix…) become chapters. Quote boxes, key ideas in large type and lettering inside pictures no longer start a chapter. Large sentences (pull quotes) never become chapter titles in other books either.
+
+**Fixed: desktop player crashed at the next part**
+- On desktop, with the page showing beside the player, moving on to the next part or chapter could crash the app to "This page couldn't load. Reload". Newer Chrome returns a Promise from `scrollIntoView`, and the reading view handed it back to React as a clean-up function.
+
+Books already on your shelf keep the text they were imported with; add a book again to get the new reading.
+
 ## 2026-11-28: Locked-phone listening, a redesign pass and a safety net
 
 **Listening with the phone in your pocket**

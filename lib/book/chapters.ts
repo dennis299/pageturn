@@ -2,6 +2,13 @@ import type { HeadingCandidate, OutlineEntry } from "@/lib/pdf/types";
 import type { ChapterDraft } from "./types";
 
 const CHAPTERISH = /^(chapter|part|book|prologue|epilogue|introduction|preface|conclusion)\b|^\d+\.?\s+\S|^[IVXLC]+\.?\s/i;
+/** "Chapter 3", "Part II", "Section One": the book numbers its chapters in words. */
+const NUMBERED_CHAPTER = /^(chapter|part|section|book)\s+(\d{1,3}|[ivxlc]{1,7}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i;
+/** What may start a chapter in a book that numbers its chapters: the numbered headings and the named sections around them. */
+const STRUCTURAL =
+  /^(chapter|part|section|book|prologue|epilogue|introduction|preface|foreword|afterword|conclusion|preview|appendix|glossary|acknowledg\w*|about the author|notes|bibliography|index)\b/i;
+/** A sentence set large (a pull quote, a key idea in a box), not a title. */
+const tooLong = (t: string) => t.split(/\s+/).length > 12;
 
 /** "4" → "Chapter 4", "IV" → "Chapter IV"; real titles are left as they are. */
 export function chapterTitle(raw: string): string {
@@ -21,6 +28,10 @@ function onePerPage(list: ChapterDraft[]): ChapterDraft[] {
 /**
  * Finds chapters without AI: the PDF's own top-level bookmarks first, then headings that look like
  * chapter titles (or are much larger than body text). Returns null when fewer than two are found.
+ *
+ * When the book clearly numbers its chapters ("Chapter 1", "Chapter 2"…), only those and the
+ * named sections around them (Introduction, Part Two, Appendix…) count: large type elsewhere is a
+ * quote box, a key idea or lettering in a picture, and must not start a chapter.
  */
 export function detectChapters(i: {
   outline: OutlineEntry[];
@@ -36,9 +47,17 @@ export function detectChapters(i: {
   );
   if (fromOutline.length >= 2) return fromOutline;
 
+  const candidates = i.candidates.filter((c) => inRange(c.page));
+  const numbered = new Set(candidates.filter((c) => NUMBERED_CHAPTER.test(c.text)).map((c) => c.page));
+  const strict = numbered.size >= 3;
+
   const fromHeadings = onePerPage(
-    i.candidates
-      .filter((c) => inRange(c.page) && (CHAPTERISH.test(c.text) || c.fontSize >= 1.5 * i.bodyFontSize))
+    candidates
+      .filter((c) =>
+        strict
+          ? STRUCTURAL.test(c.text) && !tooLong(c.text)
+          : CHAPTERISH.test(c.text) || (c.fontSize >= 1.5 * i.bodyFontSize && !tooLong(c.text)),
+      )
       .map((c) => ({ title: c.text, page: c.page })),
   );
   return fromHeadings.length >= 2 ? fromHeadings : null;
